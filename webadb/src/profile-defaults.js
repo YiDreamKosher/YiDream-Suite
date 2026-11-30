@@ -49,7 +49,7 @@ export function mountProfileDefaults(host, language, api) {
   let source = null, selected = 'mp3', busy = false;
   function failure(error) {
     if (error?.message === 'PROFILE_DEFAULTS_CHANGED') return copy('changed');
-    if (error?.message === 'INVALID_PROFILE_DEFAULTS') return copy('invalid');
+    if (['INVALID_PROFILE_DEFAULTS','PROFILE_DEFAULTS_INVALID'].includes(error?.message)) return copy('invalid');
     return copy('error');
   }
   function entryMarkup(entry) {

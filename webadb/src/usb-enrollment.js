@@ -140,7 +140,7 @@ export function mountUsbEnrollment(host, usb, options) {
     if (!state.catalog) throw new Error('INVALID_PROFILE_DEFAULTS');
     const selectedApps = profileApps(state.profile, state.catalog).filter(app => !state.excludedApps.has(app.packageName));
     const selected = selectedApps.flatMap(app => app.packageNames);
-    const selectedFamilies = selectedApps.map(app => app.utilityFamily).filter(Boolean);
+    const selectedFamilies = [...new Set(selectedApps.map(app => app.utilityFamily).filter(Boolean))];
     const config = phoneProfileConfiguration(state.profile, state.installed, state.extra, material,
       crypto.randomUUID(), selected, state.catalog, selectedFamilies);
     const release = await fetchCurrentApk(fetch, crypto, PROFILE_VERSION_CODE);
