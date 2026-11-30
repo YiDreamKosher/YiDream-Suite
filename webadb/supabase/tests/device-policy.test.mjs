@@ -1170,7 +1170,7 @@ const inheritedId=(await register(null,'profile-defaults-legacy')).device_id;
 await prepareUsb(inheritedId,'mp3',usbMp3.concat('com.example.usbextra'),usbBaseline.concat('com.example.usbextra'));
 await db.exec('reset role');
 await db.query(`update private.yd_device_policy set apps=apps||'{"net.calj.android":false,"com.example.manual":true}' where device_id=$1`,[inheritedId]);
-const defaultsMigration='20261130135418_editable_profile_defaults.sql';
+const defaultsMigration='20261130143025_editable_profile_defaults.sql';
 await loadMigration(defaultsMigration);await loadMigration(defaultsMigration);
 const defaults=()=>scalar('select public.yd_profile_defaults()');
 const saveDefaults=(profile,entries,video,name,revision)=>scalar('select public.yd_owner_save_profile_defaults($1,$2::jsonb,$3,$4,$5)',[profile,JSON.stringify(entries),video,name,revision]);
