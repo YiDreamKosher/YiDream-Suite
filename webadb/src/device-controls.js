@@ -1,4 +1,5 @@
 import { deviceCopy } from './device-control-copy.js';
+import { mountDeviceVideoControls, mediaCopy, visibleAppRules, videoClosesApp } from './device-video-controls.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -120,6 +121,7 @@ export function mountDeviceControls(host, options) {
         </details>
       </div>
     </details>
+    <section data-video-controls hidden></section>
     <details class="device-control-section" data-client-section>
       <summary><span>${copy('clientSection')}</span>
         <span class="device-section-meta" data-assigned-client>${escape(assignedClient?.name || copy('noClient'))}</span>
@@ -244,7 +246,8 @@ export function mountDeviceControls(host, options) {
         siteRules.set(target, true);
       }
     }
-    const entries = Object.entries(policy.apps || {}).map(([target, allowed]) => ['app', target, allowed])
+    videoControls.render(policy);
+    const entries = visibleAppRules(policy).map(([target, allowed]) => ['app', target, allowed])
       .concat(Array.from(siteRules, ([target, allowed]) => ['site', target, allowed]))
       .filter(([, , allowed]) => typeof allowed === 'boolean');
     rules.querySelector('[data-rule-count]').textContent = String(entries.length);
@@ -273,6 +276,7 @@ export function mountDeviceControls(host, options) {
       stateLabel.textContent = expiresAt && !permanentlyAllowed
         ? copy('allowedUntil') + ' ' + new Date(expiresAt).toLocaleString(language)
         : copy(allowed ? 'allowed' : 'blocked');
+      if (kind === 'app' && allowed && videoClosesApp(policy,target)) stateLabel.textContent = mediaCopy(language,'closed');
       const toggle = document.createElement('button');
       toggle.type = 'button';
       toggle.className = 'button';
@@ -280,6 +284,11 @@ export function mountDeviceControls(host, options) {
       toggle.setAttribute('aria-label', toggle.textContent + ' ' + label.textContent);
       toggle.onclick = () => runPolicy(() => api.setDeviceRule(device.id, kind, target, !allowed));
       row.append(identity, stateLabel, toggle);
+      if (kind === 'app' && policy.app_overrides && typeof api.clearDeviceAppRule === 'function') {
+        const inherit = document.createElement('button'); inherit.type = 'button'; inherit.className = 'button';
+        inherit.textContent = mediaCopy(language,'inherit');
+        inherit.onclick = () => runPolicy(() => api.clearDeviceAppRule(device.id,target)); row.append(inherit);
+      }
       list.append(row);
     }
     form.hidden = false;
@@ -422,6 +431,14 @@ export function mountDeviceControls(host, options) {
       rules.querySelector('[data-rule-editor]').open = false;
     }
   });
+  const videoControls = mountDeviceVideoControls(rules.querySelector('[data-video-controls]'), {deviceId:device.id,language,api,runPolicy});
+  if (typeof api.loadProfileDefaults === 'function') api.loadProfileDefaults().then(catalog => {
+    if (!host.isConnected || !Array.isArray(catalog?.profiles)) return;
+    for (const definition of catalog.profiles) {
+      const option = settings.elements.profile.querySelector(`option[value="${definition.profile === 'mp3' ? 'mp3' : 'qin'}"]`);
+      if (option) option.textContent = definition.display_name;
+    }
+  }).catch(() => {});
   refresh.onclick = () => runPolicy(() => api.loadDevicePolicy(device.id));
   status.textContent = copy('wait');
   refresh.click();

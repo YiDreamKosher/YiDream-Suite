@@ -5,6 +5,7 @@ import { ANDROID_PROFILES, PROFILE_VERSION_CODE, isProfileProtected, profileApps
 import { prepareProfiledUsbPhone } from './usb-profile-policy.js';
 import { deviceCopy } from './device-control-copy.js';
 import { mountDeviceEnrollment } from './device-enrollment.js';
+import { parseProfileDefaults, profileText } from './profile-defaults.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -22,6 +23,7 @@ export function mountUsbEnrollment(host, usb, options) {
     registration: null,
     phone: null,
     profile: '',
+    catalog: null,
     installed: null,
     excludedApps: new Set(),
     extra: '',
@@ -66,6 +68,7 @@ export function mountUsbEnrollment(host, usb, options) {
       DEVICE_RULE_LIMIT: 'profilePackageLimit'
     };
     if (Object.hasOwn(profileErrors, error?.message)) return copy(profileErrors[error.message]);
+    if (error?.message === 'PROFILE_DEFAULTS_CHANGED') return profileText(language, 'changed');
     if (/DEVICE_NOT_AVAILABLE|APP_ACCESS_DENIED/i.test(error?.message || '')) return copy('unavailableDevice');
     if (error?.message === 'USB_DEVICE_MISMATCH') return copy('wrongPhone');
     return translateError(error) || copy('retry');
@@ -84,6 +87,7 @@ export function mountUsbEnrollment(host, usb, options) {
         state.preparedSerial = null;
         state.step = 1;
       }
+      if (error?.message === 'PROFILE_DEFAULTS_CHANGED') state.catalog = null;
     } finally {
       state.busy = false;
       state.progress = '';
@@ -92,6 +96,7 @@ export function mountUsbEnrollment(host, usb, options) {
   }
 
   async function readInstalledPackages() {
+    state.catalog = parseProfileDefaults(await api.loadProfileDefaults());
     const serial = usb.info?.serial;
     if (!serial) return;
     state.installed = null;
@@ -132,10 +137,12 @@ export function mountUsbEnrollment(host, usb, options) {
     checkPhone(phone.serial);
     const material = await api.getAndroidUnlockMaterial();
     checkPhone(phone.serial);
-    const selected = profileApps(state.profile).filter(app => !state.excludedApps.has(app.packageName))
-      .flatMap(app => app.packageNames);
+    if (!state.catalog) throw new Error('INVALID_PROFILE_DEFAULTS');
+    const selectedApps = profileApps(state.profile, state.catalog).filter(app => !state.excludedApps.has(app.packageName));
+    const selected = selectedApps.flatMap(app => app.packageNames);
+    const selectedFamilies = selectedApps.map(app => app.utilityFamily).filter(Boolean);
     const config = phoneProfileConfiguration(state.profile, state.installed, state.extra, material,
-      crypto.randomUUID(), selected);
+      crypto.randomUUID(), selected, state.catalog, selectedFamilies);
     const release = await fetchCurrentApk(fetch, crypto, PROFILE_VERSION_CODE);
     checkPhone(phone.serial);
     const record = await prepareProfiledUsbPhone(usb, release, config, api, targetDevice?.id || null,
@@ -160,10 +167,11 @@ export function mountUsbEnrollment(host, usb, options) {
   }
 
   function preparationOptions() {
-    const profiles = Object.entries(ANDROID_PROFILES).map(([key, label]) => (
+    if (!state.catalog) return `<p role="status">${escape(state.busy ? copy('wait') : profileText(language, 'error'))}</p><button type="button" class="ghost" data-reload-profiles>${copy('retry')}</button>`;
+    const profiles = state.catalog.profiles.map(({profile:key,display_name:label}) => (
       `<label class="setup-profile-choice">
         <input type="radio" name="androidProfile" value="${key}" ${state.profile === key ? 'checked' : ''}>
-        <span><b>${label}</b><small>${copy(key === 'mp3' ? 'mp3Profile' : 'qinProfile')}</small></span>
+        <span><b>${escape(label)}</b><small>${copy(key === 'mp3' ? 'mp3Profile' : 'qinProfile')}</small></span>
       </label>`
     )).join('');
     return `<fieldset class="setup-profiles">
@@ -173,16 +181,19 @@ export function mountUsbEnrollment(host, usb, options) {
   }
 
   function profileDetails() {
-    const apps = profileApps(state.profile);
-    const rows = apps.map(({ name, packageName, packageNames, builtIn }) => {
+    const apps = profileApps(state.profile, state.catalog);
+    const definition = state.catalog.profiles.find(item => item.profile === state.profile);
+    const rows = apps.map(({ name, packageName, packageNames, builtIn, customLabel, videoCapable, allowVideo, utilityFamily, unresolved }) => {
       let status = 'onPhone';
       if (!state.installed) status = 'notVerifiedOnPhone';
       else if (!packageNames.some(name => state.installed.has(name))) status = 'allowedIfInstalled';
       const present = packageNames.filter(name => state.installed?.has(name));
       return `<li><label class="setup-profile-app-choice">
-        <input type="checkbox" data-profile-app="${packageName}" ${state.excludedApps.has(packageName) ? '' : 'checked'}>
-        <span><b>${builtIn ? copy(name) : name}</b><small>${copy(status)}</small>
-          <code dir="ltr">${(present.length ? present : [packageName]).join(', ')}</code>
+        <input type="checkbox" data-profile-app="${escape(packageName)}" ${unresolved ? 'disabled' : ''} ${state.excludedApps.has(packageName) || unresolved ? '' : 'checked'}>
+        <span><b>${escape(builtIn && !customLabel ? copy(name) : name)}</b><small>${copy(status)}</small>
+          ${unresolved ? `<small>${escape(profileText(language, 'unidentified'))}</small>` : ''}
+          ${definition.video_blocked && videoCapable && !allowVideo ? `<small>${escape(profileText(language, 'videoHelp'))}</small>` : ''}
+          ${!packageNames.length && utilityFamily ? `<small>${escape(profileText(language, 'utility'))}</small>` : `<code dir="ltr">${(present.length ? present : [packageName]).join(', ')}</code>`}
         </span></label></li>`;
     }).join('');
     const defaults = new Set(apps.flatMap(app => app.packageNames));
@@ -252,7 +263,7 @@ export function mountUsbEnrollment(host, usb, options) {
       <button type="button" class="primary" data-connect>${copy('connectPhone')}</button>`;
     const prepareBody = `<p>${copy('prepareHint')}</p>
       ${preparationOptions()}
-      <button type="button" class="primary" data-prepare ${state.profile ? '' : 'disabled'}>${copy('preparePhone')}</button>`;
+      <button type="button" class="primary" data-prepare ${state.profile && state.catalog ? '' : 'disabled'}>${copy('preparePhone')}</button>`;
     host.classList.add('android-guided');
     host.innerHTML = `<div class="setup-heading"><h2>${copy('setup')}</h2></div>
       <ol class="setup-progress" aria-label="${copy('setup')}">
@@ -276,6 +287,7 @@ export function mountUsbEnrollment(host, usb, options) {
       </section>`;
     if (busy) host.querySelectorAll('button, input, select').forEach(control => { control.disabled = true; });
     find('[data-connect]')?.addEventListener('click', () => run(connect));
+    find('[data-reload-profiles]')?.addEventListener('click', () => run(readInstalledPackages));
     find('[data-prepare]')?.addEventListener('click', () => run(prepare));
     find('[data-approval]')?.addEventListener('click', () => run(owner ? approve : checkApproval));
     find('[data-disconnect]')?.addEventListener('click', () => run(async () => {
@@ -298,7 +310,7 @@ export function mountUsbEnrollment(host, usb, options) {
       input.addEventListener('change', () => {
         if (input.checked) state.excludedApps.delete(input.dataset.profileApp);
         else state.excludedApps.add(input.dataset.profileApp);
-        const apps = profileApps(state.profile);
+        const apps = profileApps(state.profile, state.catalog);
         const selectedCount = apps.filter(app => !state.excludedApps.has(app.packageName)).length;
         find('[data-profile-selection-summary]').textContent = `${copy('profileCustomize')} · ${selectedCount}/${apps.length}`;
       });

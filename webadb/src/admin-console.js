@@ -8,6 +8,8 @@ import { filterDeviceList } from './device-list.js';
 import { suiteTranslations } from './suite-copy.js';
 import { deviceCopy } from './device-control-copy.js';
 import { mountMaintenanceCode } from './maintenance-code.js';
+import { mountProfileDefaults, profileText } from './profile-defaults.js';
+import './profile-defaults.css';
 import './device-controls.css';
 import './admin-simple.css';
 import './suite-refinement.css';
@@ -339,10 +341,10 @@ function renderOwnerPortal(){
  hideMaintenanceCode();
  if(state.ownerPage!=='android')disposeAndroidWizard();
  const d=state.ownerData||{applications:[],admins:[],stores:[],clients:[],devices:[],logs:[]};
- const tabs=[['dashboard','Accueil'],['yzmdm','Statistiques YZ MDM'],['applications','Candidatures'],['admins','Administrateurs'],['stores','Magasins'],['clients','Clients'],['devices','Appareils'],['maintenance',deviceCopy(adminLanguage,'maintenanceTitle')]];
+ const tabs=[['dashboard','Accueil'],['yzmdm','Statistiques YZ MDM'],['applications','Candidatures'],['admins','Administrateurs'],['stores','Magasins'],['clients','Clients'],['devices','Appareils'],['profiles',profileText(adminLanguage,'title')],['maintenance',deviceCopy(adminLanguage,'maintenanceTitle')]];
  const ownerNavButton=([key,label])=>`<button data-owner-page="${key}" class="${state.ownerPage===key?'active':''}">${label}</button>`;
 
- const ownerManagement=`<details class="suite-secondary" ${['applications','admins','stores','yzmdm','maintenance'].includes(state.ownerPage)?'open':''}><summary>Gestion propriétaire</summary><nav class="nav">${tabs.filter(([key])=>!['dashboard','devices','clients'].includes(key)).map(ownerNavButton).join('')}</nav></details>`;
+ const ownerManagement=`<details class="suite-secondary" ${['applications','admins','stores','yzmdm','maintenance','profiles'].includes(state.ownerPage)?'open':''}><summary>Gestion propriétaire</summary><nav class="nav">${tabs.filter(([key])=>!['dashboard','devices','clients'].includes(key)).map(ownerNavButton).join('')}</nav></details>`;
  const mdmView=mdmViewForPage(state.ownerPage);
  let body='';
  if(mdmView&&mdmView!=='home'){
@@ -351,6 +353,8 @@ function renderOwnerPortal(){
   body='<section class="panel" id="yzMdmStats"><div class="empty">Chargement des statistiques YZ MDM…</div></section>';
  }else if(state.ownerPage==='maintenance'){
   body='<section id="ownerMaintenanceCode" class="panel"></section>';
+ }else if(state.ownerPage==='profiles'){
+  body='<section id="ownerProfileDefaults"></section>';
  }else if(state.ownerPage==='android'){
   body='<div id="ownerAndroidWorkspace"></div>';
  }else if(state.ownerPage==='dashboard'){
@@ -375,6 +379,7 @@ function renderOwnerPortal(){
  if(state.ownerPage==='maintenance'){
   hideMaintenanceCode=mountMaintenanceCode($('#ownerMaintenanceCode'),adminLanguage,cloud.getAndroidMaintenanceCode);
  }
+ if(state.ownerPage==='profiles')mountProfileDefaults($('#ownerProfileDefaults'),adminLanguage,cloud);
  bindNavigationMenu();
  const ownerLanguage = $('#ownerLanguage');
  ownerLanguage.value = adminLanguage;

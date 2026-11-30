@@ -45,11 +45,14 @@ export function phoneConfiguration(packages, extraText, material) {
   };
 }
 
-export function phoneProfileConfiguration(profile, installed, extraText, material, requestId = crypto.randomUUID(), selected = null) {
+export function phoneProfileConfiguration(profile, installed, extraText, material, requestId = crypto.randomUUID(), selected = null, catalog = null, selectedUtilityFamilies = []) {
+  const definition = catalog?.profiles?.find(item => item.profile === profile);
   return {
     ...phoneConfiguration([], '', material),
     app_profile: profile,
     profile_request_id: requestId,
-    allowed_packages: profileAllowList(profile, installed, extraText, selected)
+    allowed_packages: profileAllowList(profile, installed, extraText, selected, catalog),
+    ...(definition ? { profile_revision: definition.effective_revision, selected_utility_families: selectedUtilityFamilies,
+      managed_packages: [...new Set(catalog.profiles.flatMap(item => item.entries.flatMap(entry => entry.packages)))] } : {})
   };
 }

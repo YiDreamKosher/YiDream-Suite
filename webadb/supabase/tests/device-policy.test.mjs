@@ -1164,5 +1164,196 @@ await assert.rejects(() => activateLegacyBridge(oldBridgePairing), /INVALID_ACCO
 await act('anon', '', true, oldBridgeSession.app_token);
 await phonePolicy(oldBridgeSession.token);
 
+// Owner defaults, strict video rules and independently scoped exceptions.
+await act('authenticated',adminA);
+const inheritedId=(await register(null,'profile-defaults-legacy')).device_id;
+await prepareUsb(inheritedId,'mp3',usbMp3.concat('com.example.usbextra'),usbBaseline.concat('com.example.usbextra'));
+await db.exec('reset role');
+await db.query(`update private.yd_device_policy set apps=apps||'{"net.calj.android":false,"com.example.manual":true}' where device_id=$1`,[inheritedId]);
+const defaultsMigration='20261130135418_editable_profile_defaults.sql';
+await loadMigration(defaultsMigration);await loadMigration(defaultsMigration);
+const defaults=()=>scalar('select public.yd_profile_defaults()');
+const saveDefaults=(profile,entries,video,name,revision)=>scalar('select public.yd_owner_save_profile_defaults($1,$2::jsonb,$3,$4,$5)',[profile,JSON.stringify(entries),video,name,revision]);
+const exceptVideo=(device,pkg,allow)=>scalar('select public.yd_set_device_video_exception($1,$2,$3)',[device,pkg,allow]);
+const inheritApp=(device,pkg)=>scalar('select public.yd_clear_device_app_rule($1,$2)',[device,pkg]);
+const prepareDynamic=(device,profile,selected,managed,revision,families=null)=>scalar('select public.yd_admin_set_usb_app_profile_v2($1,$2,$3,$4,$5,$6)',[device,profile,selected,managed,revision,families]);
+await act('anon');
+await assert.rejects(defaults,/permission denied/);
+await assert.rejects(()=>exceptVideo(inheritedId,'app.tfs.prod',true),/permission denied/);
+await assert.rejects(()=>db.query('select * from private.yd_profile_defaults'),/permission denied/);
+await act('authenticated',customer);await assert.rejects(defaults,/APP_ACCESS_DENIED/);
+await act('authenticated',adminA,false);await assert.rejects(defaults,/APP_ACCESS_DENIED/);
+await act('authenticated',adminA);
+let catalogue=await defaults();let mp3Base=catalogue.profiles.find(p=>p.profile==='mp3');let qinBase=catalogue.profiles.find(p=>p.profile==='qin');
+assert.equal(catalogue.schema_version,1);assert.equal(mp3Base.entries.length,12);
+assert.equal(mp3Base.display_name,'MP3');assert.equal(mp3Base.video_blocked,true);assert.equal(qinBase.video_blocked,false);
+assert.deepEqual(mp3Base.entries.find(e=>e.id==='pixel-player').packages,['com.pixel.offlineplayer']);
+assert.deepEqual(mp3Base.entries.find(e=>e.id==='24six').packages,['app.tfs.prod']);
+assert.equal(catalogue.video_capable_packages.includes('app.tfs.prod'),true);
+await assert.rejects(()=>saveDefaults('mp3',mp3Base.entries,true,'Changed',mp3Base.revision),/OWNER_REQUIRED/);
+// Each own list may fit the per-profile limit while its inherited union does
+// not. Rejection must leave both defaults and affected device revisions intact.
+await act('authenticated',owner);
+const beforeCombinedLimit=await defaults();
+const beforeCombinedDevice=(await adminPolicy(inheritedId)).revision;
+for(const profile of ['mp3','qin']){
+ const own=beforeCombinedLimit.profiles.find(p=>p.profile===profile);
+ const other=beforeCombinedLimit.profiles.find(p=>p.profile!==profile);
+ const otherCount=new Set(other.entries.flatMap(e=>e.packages)).size;
+ const oversized=[{id:'combined-limit',label:'Combined limit',
+  packages:Array.from({length:101-otherCount},(_,index)=>`com.example.limit${index}`),
+  utility_family:null,video_capable:false,allow_video:false}];
+ assert.ok(oversized[0].packages.length<=100);
+ await assert.rejects(()=>saveDefaults(profile,oversized,own.video_blocked,own.display_name,own.revision),/PROFILE_DEFAULTS_INVALID/);
+ assert.deepEqual(await defaults(),beforeCombinedLimit);
+ assert.equal((await adminPolicy(inheritedId)).revision,beforeCombinedDevice);
+}
+await act('authenticated',adminA);
+let legacyPolicy=await adminPolicy(inheritedId);
+assert.equal(legacyPolicy.app_overrides['com.jtech.zemer'],undefined);
+assert.equal(legacyPolicy.app_overrides['net.calj.android'],false);
+assert.equal(legacyPolicy.app_overrides['com.example.usbextra'],true);
+assert.equal(legacyPolicy.app_overrides['com.example.manual'],true);
+assert.equal(legacyPolicy.apps['app.tfs.prod'],undefined);assert.equal(legacyPolicy.apps['com.google.android.apps.nbu.files'],false);
+assert.equal(legacyPolicy.video_exceptions.includes('app.tfs.prod'),true);
+assert.equal(legacyPolicy.video_exception_utility_families.includes('notes'),true);assert.equal(legacyPolicy.profile_apps.includes('com.jtech.zemer'),true);
+await assert.rejects(()=>exceptVideo(inheritedId,'app.tfs.prod',true),/CONFIGURED_DEVICE_REQUIRED/);
+await act('authenticated',owner);await scalar('select public.set_device_configured($1,true)',[inheritedId]);
+await act('authenticated',adminA);await setRule(inheritedId,'app','com.jtech.zemer',true);
+await db.exec('reset role');await loadMigration(defaultsMigration);
+await act('authenticated',adminA);assert.equal((await adminPolicy(inheritedId)).app_overrides['com.jtech.zemer'],true,'reruns keep later explicit grants');
+const dynamicId=(await register(null,'profile-defaults-dynamic')).device_id;
+const qinDynamicId=(await register(null,'profile-defaults-qin')).device_id;
+const flattenEntries=entries=>entries.flatMap(e=>e.packages);
+let managedDefaults=[...new Set(catalogue.profiles.flatMap(p=>flattenEntries(p.entries)))];
+const initialDefaults=flattenEntries(mp3Base.entries);const allFamilies=['calculator','clock','calendar','recorder','notes'];
+let firstDynamic=await prepareDynamic(dynamicId,'mp3',initialDefaults,managedDefaults,mp3Base.effective_revision,allFamilies);
+assert.equal(firstDynamic.app_overrides['com.jtech.zemer'],undefined);assert.equal(firstDynamic.app_overrides['com.waze'],false);
+assert.equal(firstDynamic.apps['app.tfs.prod'],undefined,'owner base explicitly allows the listed app');
+assert.equal(firstDynamic.video_exceptions.includes('app.tfs.prod'),true);assert.deepEqual(firstDynamic.video_exception_overrides,[]);assert.equal(firstDynamic.utility_families.includes('clock'),true);
+assert.equal((await prepareDynamic(dynamicId,'mp3',initialDefaults,managedDefaults,mp3Base.effective_revision,allFamilies.slice().reverse())).revision,firstDynamic.revision);
+await assert.rejects(()=>prepareDynamic(dynamicId,'mp3',initialDefaults,managedDefaults,'stale'),/PROFILE_DEFAULTS_CHANGED/);
+await assert.rejects(()=>prepareDynamic(dynamicId,'mp3',initialDefaults,managedDefaults,mp3Base.effective_revision,['unknown']),/USB_PROFILE_INVALID_PACKAGES/);
+await act('authenticated',adminB);
+await assert.rejects(()=>prepareDynamic(dynamicId,'mp3',initialDefaults,managedDefaults,mp3Base.effective_revision),/DEVICE_NOT_AVAILABLE/);
+await assert.rejects(()=>exceptVideo(inheritedId,'app.tfs.prod',true),/DEVICE_NOT_AVAILABLE/);
+await act('authenticated',adminA);await prepareDynamic(qinDynamicId,'qin',managedDefaults,managedDefaults,qinBase.effective_revision,allFamilies);
+await act('authenticated',owner);for(const device of [dynamicId,qinDynamicId])await scalar('select public.set_device_configured($1,true)',[device]);
+await act('authenticated',adminA);let beforeDefaults=await adminPolicy(dynamicId);let beforeQinDefaults=await adminPolicy(qinDynamicId);
+await act('authenticated',owner);
+let nextDefaultEntries=mp3Base.entries.filter(e=>e.id!=='pulsar');
+nextDefaultEntries.push({id:'approved-audio',label:'Approved audio',packages:['com.example.approvedaudio'],utility_family:null,video_capable:false,allow_video:false});
+await assert.rejects(()=>saveDefaults('mp3',nextDefaultEntries,true,'Focus',0),/PROFILE_DEFAULTS_CHANGED/);
+await assert.rejects(()=>saveDefaults('mp3',nextDefaultEntries,true,'Focus',null),/PROFILE_DEFAULTS_CHANGED/);
+for(const invalid of [null,{},[{}],nextDefaultEntries.concat({...nextDefaultEntries[0]}),
+ [{id:'bad',label:'bad',packages:['com.android.settings'],utility_family:null,video_capable:false}],
+ [{id:'bad',label:'bad',packages:['com.example.a','com.example.a'],utility_family:null,video_capable:false}],
+ [{id:'bad',label:'bad',packages:['com.example.a'],utility_family:'browser',video_capable:false}],
+ [{id:'bad',label:'bad',packages:['com.example.a'],utility_family:null}]]){
+ await assert.rejects(()=>saveDefaults('mp3',invalid,true,'Focus',mp3Base.revision),/PROFILE_DEFAULTS_INVALID/);
+}
+catalogue=await saveDefaults('mp3',nextDefaultEntries,true,'Focus',mp3Base.revision);
+mp3Base=catalogue.profiles.find(p=>p.profile==='mp3');qinBase=catalogue.profiles.find(p=>p.profile==='qin');
+assert.equal(mp3Base.revision,2);assert.equal(mp3Base.display_name,'Focus');
+await saveDefaults('mp3',nextDefaultEntries,true,'Focus',mp3Base.revision);
+assert.equal((await defaults()).profiles.find(p=>p.profile==='mp3').revision,2);
+await act('authenticated',adminA);let changedPolicy=await adminPolicy(dynamicId);
+assert.equal(changedPolicy.revision,beforeDefaults.revision+1);
+assert.equal(changedPolicy.profile_display_name,'Focus');
+assert.equal(changedPolicy.profile_apps.includes('com.rhmsoft.pulsar'),false);assert.equal(changedPolicy.apps['com.rhmsoft.pulsar'],false);
+assert.equal(changedPolicy.profile_apps.includes('com.example.approvedaudio'),true);
+assert.equal((await adminPolicy(qinDynamicId)).revision,beforeQinDefaults.revision+1);
+assert.equal((await adminPolicy(qinDynamicId)).profile_apps.includes('com.example.approvedaudio'),true);
+assert.equal((await adminPolicy(qinDynamicId)).profile_apps.includes('com.waze'),true);
+await exceptVideo(dynamicId,'app.tfs.prod',true);
+assert.equal((await adminPolicy(dynamicId)).apps['app.tfs.prod'],undefined);
+assert.equal((await adminPolicy(dynamicId)).video_exceptions.includes('app.tfs.prod'),true);
+assert.deepEqual((await adminPolicy(dynamicId)).video_exception_overrides,['app.tfs.prod']);
+assert.deepEqual((await adminPolicy(inheritedId)).video_exception_overrides,[]);
+await setRule(dynamicId,'app','app.tfs.prod',false);assert.equal((await adminPolicy(dynamicId)).apps['app.tfs.prod'],false);
+await inheritApp(dynamicId,'app.tfs.prod');assert.equal((await adminPolicy(dynamicId)).apps['app.tfs.prod'],undefined);
+await exceptVideo(dynamicId,'app.tfs.prod',false);assert.equal((await adminPolicy(dynamicId)).apps['app.tfs.prod'],false);
+await exceptVideo(dynamicId,'com.google.android.apps.nbu.files',true);
+assert.equal((await adminPolicy(dynamicId)).apps['com.google.android.apps.nbu.files'],undefined);
+assert.equal((await adminPolicy(dynamicId)).profile_apps.includes('com.google.android.apps.nbu.files'),false);
+await setRule(dynamicId,'app','com.google.android.apps.nbu.files',true);
+assert.equal((await adminPolicy(dynamicId)).apps['com.google.android.apps.nbu.files'],true);
+await exceptVideo(dynamicId,'com.google.android.apps.nbu.files',false);
+assert.equal((await adminPolicy(dynamicId)).apps['com.google.android.apps.nbu.files'],false);
+assert.equal((await adminPolicy(dynamicId)).app_overrides['com.google.android.apps.nbu.files'],true);
+await inheritApp(dynamicId,'com.google.android.apps.nbu.files');
+assert.equal((await adminPolicy(dynamicId)).app_overrides['com.google.android.apps.nbu.files'],undefined);
+await setRule(dynamicId,'app','com.jtech.zemer',false);
+let freshPackages=flattenEntries(mp3Base.entries);managedDefaults=[...new Set(catalogue.profiles.flatMap(p=>flattenEntries(p.entries)))];
+await assert.rejects(()=>prepareDynamic(dynamicId,'mp3',freshPackages,managedDefaults,mp3Base.effective_revision),/USB_PROFILE_APP_DENIED/);
+await inheritApp(dynamicId,'com.jtech.zemer');
+let clockDeselected=await prepareDynamic(dynamicId,'mp3',freshPackages.filter(p=>!p.includes('deskclock')),managedDefaults,mp3Base.effective_revision,allFamilies.filter(f=>f!=='clock'));
+assert.equal(clockDeselected.utility_families.includes('clock'),false);
+await setRule(qinDynamicId,'app','com.google.android.apps.nbu.files',true);
+await exceptVideo(qinDynamicId,'com.google.android.apps.nbu.files',false);
+assert.equal((await adminPolicy(qinDynamicId)).video_blocked,false);
+assert.equal((await adminPolicy(qinDynamicId)).apps['com.google.android.apps.nbu.files'],false,'per-app video denial also applies to Qin');
+await exceptVideo(qinDynamicId,'com.jtech.zemer',false);
+assert.equal((await adminPolicy(qinDynamicId)).apps['com.jtech.zemer'],undefined,'audio-only apps are not closed by an unused video denial');
+
+await act('authenticated',owner);
+catalogue=await saveDefaults('mp3',mp3Base.entries.filter(e=>e.id!=='24six'),true,'Focus',mp3Base.revision);
+await act('authenticated',adminA);await setRule(dynamicId,'app','app.tfs.prod',true);
+assert.equal((await adminPolicy(dynamicId)).apps['app.tfs.prod'],false,'known video identity survives removal from defaults');
+assert.equal((await adminPolicy(dynamicId)).video_denials.includes('app.tfs.prod'),true);
+await scalar('select public.yd_clear_device_video_exception($1,$2)',[dynamicId,'app.tfs.prod']);
+assert.equal((await adminPolicy(dynamicId)).video_denials.includes('app.tfs.prod'),false);
+// An inherited default removed globally does not become a sticky USB exception
+// simply because the next configurator no longer displays it.
+await act('authenticated',owner);
+let latestCatalog=await defaults();let latestMp3=latestCatalog.profiles.find(p=>p.profile==='mp3');
+const utilityWithoutAliases=latestMp3.entries.map(e=>e.id==='calculator'?{...e,packages:[]}:e);
+latestCatalog=await saveDefaults('mp3',utilityWithoutAliases,true,'Focus',latestMp3.revision);
+latestMp3=latestCatalog.profiles.find(p=>p.profile==='mp3');
+await act('authenticated',adminA);
+const utilityPolicy=await adminPolicy(qinDynamicId);
+assert.equal(utilityPolicy.utility_families.includes('calculator'),true);
+assert.equal(utilityPolicy.apps['com.android.calculator2'],undefined,'a trusted utility family still authorizes its stock handler');
+const currentManaged=[...new Set(latestCatalog.profiles.flatMap(p=>flattenEntries(p.entries)))];
+const currentSelected=flattenEntries(latestMp3.entries);
+await prepareDynamic(qinDynamicId,'mp3',currentSelected,currentManaged,latestMp3.effective_revision,allFamilies);
+assert.equal((await adminPolicy(qinDynamicId)).app_overrides['app.tfs.prod'],undefined,'removed inherited defaults do not turn into USB denies');
+await act('authenticated',owner);
+latestCatalog=await saveDefaults('mp3',mp3Base.entries,true,'Focus',latestMp3.revision);
+await act('authenticated',adminA);
+assert.equal((await adminPolicy(qinDynamicId)).profile_apps.includes('app.tfs.prod'),true);
+assert.equal((await adminPolicy(qinDynamicId)).apps['app.tfs.prod'],undefined,'re-added inherited app becomes available again');
+
+// Video capability is global, so a new Qin classification must reach MP3 too.
+// Changing only Qin's allow_video flag must remain scoped to Qin devices.
+await act('authenticated',owner);
+const beforeRegistryCatalog=await defaults();
+let registryQin=beforeRegistryCatalog.profiles.find(p=>p.profile==='qin');
+const beforeRegistryMp3=await adminPolicy(dynamicId);
+const beforeRegistryQin=await adminPolicy(qinDynamicId);
+// qinDynamicId was switched back to MP3 above; keep a separate Qin target.
+await scalar('select public.yd_admin_set_device_controls($1,$2,$3,$4)',[inheritedId,'qin',true,true]);
+const beforeTrueQin=await adminPolicy(inheritedId);
+const registryEntries=registryQin.entries.concat({id:'video-classification',label:'Video classification',
+ packages:['com.example.newvideo'],utility_family:null,video_capable:true,allow_video:false});
+let registryCatalog=await saveDefaults('qin',registryEntries,false,registryQin.display_name,registryQin.revision);
+assert.equal((await adminPolicy(dynamicId)).revision,beforeRegistryMp3.revision+1);
+assert.equal((await adminPolicy(qinDynamicId)).revision,beforeRegistryQin.revision+1);
+assert.equal((await adminPolicy(inheritedId)).revision,beforeTrueQin.revision+1);
+assert.equal((await adminPolicy(dynamicId)).apps['com.example.newvideo'],false);
+registryQin=registryCatalog.profiles.find(p=>p.profile==='qin');
+const beforeAllowanceMp3=(await adminPolicy(dynamicId)).revision;
+const beforeAllowanceQin=(await adminPolicy(inheritedId)).revision;
+registryCatalog=await saveDefaults('qin',registryEntries.map(e=>e.id==='video-classification'?{...e,allow_video:true}:e),false,registryQin.display_name,registryQin.revision);
+assert.equal((await adminPolicy(dynamicId)).revision,beforeAllowanceMp3,'Qin allowance alone does not revise MP3');
+assert.equal((await adminPolicy(inheritedId)).revision,beforeAllowanceQin+1);
+
+await act('authenticated',owner);await scalar('select public.set_platform_admin_access($1,false)',[adminA]);
+await act('authenticated',adminA);await assert.rejects(defaults,/APP_ACCESS_DENIED/);
+await assert.rejects(()=>exceptVideo(dynamicId,'app.tfs.prod',true),/APP_ACCESS_DENIED/);
+await act('authenticated',owner);await scalar('select public.set_platform_admin_access($1,true)',[adminA]);
+await db.exec('reset role');await loadMigration(defaultsMigration);
+await act('authenticated',owner);assert.equal((await defaults()).profiles.find(p=>p.profile==='mp3').display_name,'Focus');
+
 await db.close();
 console.log('Device rules: USB identity, account and shop isolation, activation, policy delivery, and permanent and timed requests passed.');
