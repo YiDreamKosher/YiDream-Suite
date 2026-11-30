@@ -2,6 +2,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerPreparedUsbPhone, prepareProfiledUsbPhone } from '../src/usb-profile-policy.js';
 
+test('modern preparation sends the owner revision and only server-confirmed video decisions before touching the phone', async () => {
+  const f=preparationFixture();
+  const expected={device_profile:'mp3',profile_apps:['com.jtech.zemer','app.tfs.prod'],utility_families:['clock'],video_blocked:true,video_exceptions:[],video_denials:['app.tfs.prod'],video_exception_utility_families:['clock'],video_capable_packages:['app.tfs.prod'],app_overrides:{'com.example.app':false}};
+  const config={...f.config,profile_revision:'mp3:2',managed_packages:['com.jtech.zemer'],selected_utility_families:['clock'],video_exceptions:['com.evil.local']};
+  f.api.saveUsbAppProfileV2=async(...args)=>{f.events.push('policy');assert.equal(args[4],'mp3:2');assert.deepEqual(args[5],['clock']);return expected;};
+  f.client.applyConfig=async payload=>{f.events.push('apply');assert.deepEqual(payload.video_exceptions,[]);assert.deepEqual(payload.video_denials,['app.tfs.prod']);assert.deepEqual(payload.app_overrides,expected.app_overrides);assert.deepEqual(payload.video_exception_utility_families,['clock']);};
+  await prepareProfiledUsbPhone(f.client,{},config,f.api,null);
+  assert.deepEqual(f.events,['register','policy','install','owner','apply','receipt']);
+  const bad=preparationFixture();bad.api.saveUsbAppProfileV2=async()=>({device_profile:'qin'});
+  await assert.rejects(prepareProfiledUsbPhone(bad.client,{},config,bad.api,null),/INVALID_POLICY/);
+  assert.deepEqual(bad.events,['register']);
+  for (const patch of [{video_denials:undefined},{video_denials:['com.example.*']},{app_overrides:{'com.example.app':'true'}},{utility_families:['browser'] }]) {
+    const malformed=preparationFixture();malformed.api.saveUsbAppProfileV2=async()=>({...expected,...patch});
+    await assert.rejects(prepareProfiledUsbPhone(malformed.client,{},config,malformed.api,null),/INVALID_POLICY/);
+    assert.deepEqual(malformed.events,['register']);
+  }
+});
+
 const id = 'a5d058ac-a16f-4e9d-af54-9a7204923695';
 const other = 'a5d058ac-a16f-4e9d-af54-9a7204923696';
 const phone = { serial: 'local-fixture-phone' };

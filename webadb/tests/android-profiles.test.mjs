@@ -9,7 +9,7 @@ const mp3Apps = [
   'com.android.calculator2', 'com.google.android.calculator', 'com.android.deskclock', 'com.google.android.deskclock',
   'com.android.calendar', 'com.google.android.calendar', 'com.android.soundrecorder', 'com.google.android.apps.recorder',
   'com.android.notes', 'com.android.notepad', 'com.google.android.keep',
-  'com.jtech.zemer', 'tfilon.tfilon', 'net.calj.android', 'com.rhmsoft.pulsar', 'fm.jewishmusic.application'
+  'com.jtech.zemer', 'tfilon.tfilon', 'net.calj.android', 'com.rhmsoft.pulsar', 'com.pixel.offlineplayer', 'app.tfs.prod', 'fm.jewishmusic.application'
 ];
 const requestId = 'a5d058ac-a16f-4e9d-af54-9a7204923695';
 
@@ -109,7 +109,7 @@ test('an unchecked base utility stays out of the phone allowance but remains man
   assert.throws(() => profileAllowList('mp3', null, '', 'com.android.deskclock'), /PROFILE_INVALID_PACKAGE/);
 });
 
-test('selected packages use the same version 26 phone payload and exact receipt contract', () => {
+test('selected packages use the same version 27 phone payload and exact receipt contract', () => {
   const selected = mp3Apps.filter(name => name !== 'com.jtech.zemer');
   const config = phoneProfileConfiguration('mp3', null, '', { intermediate_key: 'a'.repeat(64) }, requestId, selected);
   assert.equal(config.profile_request_id, requestId);

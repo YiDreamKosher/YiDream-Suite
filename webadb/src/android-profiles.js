@@ -1,7 +1,7 @@
 import { parseExtraPackages } from './adb.js';
 import { parsePlayUrl } from '../public/mdm-model.js';
 
-export const PROFILE_VERSION_CODE = 26;
+export const PROFILE_VERSION_CODE = 27;
 export const MAX_PROFILE_PACKAGES = 100;
 
 export const ANDROID_PROFILES = Object.freeze({ mp3: 'MP3', qin: 'Qin' });
@@ -20,6 +20,8 @@ const baseApps = [
   ['Tfilon', 'tfilon.tfilon'],
   ['CalJ', 'net.calj.android'],
   ['Pulsar', 'com.rhmsoft.pulsar'],
+  ['Pixel Player', 'com.pixel.offlineplayer'],
+  ['24Six', 'app.tfs.prod'],
   ['Zing', 'fm.jewishmusic.application']
 ];
 const qinApps = [
@@ -48,8 +50,19 @@ export function isProfileStore(packageName) {
   return stores.has(packageName);
 }
 
-export function profileApps(profile) {
+export function profileApps(profile, catalog = null) {
   if (!Object.hasOwn(ANDROID_PROFILES, profile)) throw new Error('PROFILE_REQUIRED');
+  if (catalog) {
+    const base = catalog.profiles.find(item => item.profile === 'mp3');
+    const selectedProfile = catalog.profiles.find(item => item.profile === profile);
+    if (!base || !selectedProfile) throw new Error('INVALID_PROFILE_DEFAULTS');
+    return [...base.entries, ...(profile === 'qin' ? selectedProfile.entries : [])].map(entry => ({
+      name: entry.label, packageName: entry.packages[0] || entry.id,
+      packageNames: [...entry.packages], builtIn: Boolean(entry.utility_family),
+      utilityFamily: entry.utility_family, customLabel: true, videoCapable: entry.video_capable === true, allowVideo: entry.allow_video === true,
+      unresolved: !entry.packages.length && !entry.utility_family
+    }));
+  }
   return [
     ...builtIns.map(([name, packageNames]) => ({
       name, packageName: packageNames[0], packageNames, builtIn: true
@@ -60,12 +73,12 @@ export function profileApps(profile) {
   ];
 }
 
-export function profileManagedPackages(profile, selected = []) {
-  profileApps(profile); // Validate before returning the baseline managed across profile changes.
-  return [...new Set([...profileApps('qin').flatMap(app => app.packageNames), ...selected])];
+export function profileManagedPackages(profile, selected = [], catalog = null) {
+  profileApps(profile, catalog);
+  return [...new Set([...profileApps('qin', catalog).flatMap(app => app.packageNames), ...selected])];
 }
 
-export function profileAllowList(profile, installed, extraText, selected = null) {
+export function profileAllowList(profile, installed, extraText, selected = null, catalog = null) {
   const extras = extraText.split(',').map(value => {
     const input = value.trim();
     if (!input.includes('://')) return input;
@@ -78,7 +91,7 @@ export function profileAllowList(profile, installed, extraText, selected = null)
     if (!installed?.has(packageName)) throw new Error('PROFILE_PLAY_APP_NOT_INSTALLED');
     return packageName;
   });
-  const defaults = profileApps(profile).flatMap(app => app.packageNames);
+  const defaults = profileApps(profile, catalog).flatMap(app => app.packageNames);
   if (selected !== null && (!Array.isArray(selected) || selected.some(name => !defaults.includes(name)))) {
     throw new Error('PROFILE_INVALID_PACKAGE');
   }
@@ -90,6 +103,6 @@ export function profileAllowList(profile, installed, extraText, selected = null)
     ...(selected ?? defaults),
     ...valid
   ])];
-  if (profileManagedPackages(profile, packages).length > MAX_PROFILE_PACKAGES) throw new Error('PROFILE_PACKAGE_LIMIT');
+  if (profileManagedPackages(profile, packages, catalog).length > MAX_PROFILE_PACKAGES) throw new Error('PROFILE_PACKAGE_LIMIT');
   return packages;
 }

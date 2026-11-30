@@ -175,6 +175,33 @@ export function loadDevicePolicy(id) {
   return deviceRpc('yd_admin_device_policy', { target_device: id });
 }
 
+export function loadProfileDefaults() {
+  return deviceRpc('yd_profile_defaults', {});
+}
+
+export function saveProfileDefaults(profile, entries, blockVideos, displayName, expectedRevision) {
+  return deviceRpc('yd_owner_save_profile_defaults', { profile, entries, block_videos: blockVideos,
+    display_name: displayName, expected_revision: expectedRevision });
+}
+
+export function setDeviceVideoException(id, packageName, allowVideo) {
+  return deviceRpc('yd_set_device_video_exception', { target_device: id, package_name: packageName, allow_video: allowVideo });
+}
+
+export function clearDeviceVideoException(id, packageName) {
+  return deviceRpc('yd_clear_device_video_exception', { target_device: id, package_name: packageName });
+}
+
+export function clearDeviceAppRule(id, packageName) {
+  return deviceRpc('yd_clear_device_app_rule', { target_device: id, package_name: packageName });
+}
+
+export function saveUsbAppProfileV2(id, profile, allowedPackages, managedPackages, profileRevision, selectedUtilityFamilies) {
+  return deviceRpc('yd_admin_set_usb_app_profile_v2', { target_device: id, profile,
+    allowed_packages: allowedPackages, managed_packages: managedPackages, profile_revision: profileRevision,
+    selected_utility_families: selectedUtilityFamilies });
+}
+
 export function saveUsbAppProfile(id, profile, allowedPackages, managedPackages) {
   return deviceRpc('yd_admin_set_usb_app_profile', {
     target_device: id, profile, allowed_packages: allowedPackages, managed_packages: managedPackages
