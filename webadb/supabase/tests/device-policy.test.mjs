@@ -1,6 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import { testPolicyDiagnostics } from './policy-diagnostics.test.mjs';
 
 const db = new PGlite();
 await db.waitReady;
@@ -1354,6 +1355,12 @@ await assert.rejects(()=>exceptVideo(dynamicId,'app.tfs.prod',true),/APP_ACCESS_
 await act('authenticated',owner);await scalar('select public.set_platform_admin_access($1,true)',[adminA]);
 await db.exec('reset role');await loadMigration(defaultsMigration);
 await act('authenticated',owner);assert.equal((await defaults()).profiles.find(p=>p.profile==='mp3').display_name,'Focus');
+
+await testPolicyDiagnostics({
+  db, loadMigration, act, scalar, owner, adminA, adminB, customer,
+  register, createAccount, assignAccount, redeem, adminPolicy, phonePolicy, phonePolicyV2,
+  report, reportV2, setRule, setWindow,
+});
 
 await db.close();
 console.log('Device rules: USB identity, account and shop isolation, activation, policy delivery, and permanent and timed requests passed.');
