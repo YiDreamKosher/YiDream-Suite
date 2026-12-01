@@ -6,7 +6,7 @@ export async function testPolicyDiagnostics({
   register, createAccount, assignAccount, redeem, adminPolicy, phonePolicy, phonePolicyV2,
   report, reportV2, setRule, setWindow,
 }) {
-  const migration = '20261201154618_bounded_policy_apply_diagnostics.sql';
+  const migration = '20261201160318_bounded_policy_apply_diagnostics.sql';
   await db.exec('reset role');
   await loadMigration(migration);
   await loadMigration(migration);
