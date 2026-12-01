@@ -6,6 +6,96 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
 })[character]);
 const packageName = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/;
 const hostname = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const applyFailureCodes = new Set([
+  'not_device_owner', 'critical_package_conflict', 'installation_channel_conflict',
+  'unmanaged_package_conflict', 'visibility_state_failed', 'hide_refused', 'restore_refused',
+  'permission_identity_rejected', 'permission_state_unavailable', 'permission_grant_refused',
+  'local_cache_failed', 'debugging_not_blocked', 'unknown_sources_not_blocked',
+  'app_updates_blocked', 'maintenance_key_missing', 'security_state_unavailable'
+]);
+const diagnosticIdentifier = value => typeof value === 'string' && value.length <= 200 &&
+  /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(value);
+
+/** Device reports are untrusted; only bounded, known reasons reach the status panel. */
+export function devicePolicyFailureReasons(policy, language) {
+  if (!policy?.apply_failed || !Array.isArray(policy.apply_diagnostics?.failures)) return [];
+  const reasons = new Set();
+  for (const failure of policy.apply_diagnostics.failures.slice(0, 12)) {
+    if (!failure || typeof failure !== 'object' || Array.isArray(failure) || !applyFailureCodes.has(failure.code)) continue;
+    const identifiers = [];
+    let invalid = false;
+    for (const key of ['package_name', 'permission']) {
+      const value = failure[key];
+      if (value == null) continue;
+      if (!diagnosticIdentifier(value)) { invalid = true; break; }
+      identifiers.push(value);
+    }
+    if (invalid) continue;
+    const reason = deviceCopy(language, 'applyFailure_' + failure.code);
+    reasons.add(reason + (identifiers.length ? ' (' + identifiers.join('; ') + ')' : ''));
+  }
+  return [...reasons];
+}
+
+/** Status refreshes deliberately do not touch editable device settings or rules. */
+export function renderDevicePolicyStatus({ status, syncStatus, diagnostics }, policy, language) {
+  const synchronized = Date.parse(policy.last_sync_at);
+  let state = 'neverSynced';
+  if (policy.apply_failed) state = 'rulesFailed';
+  else if (Number(policy.revision) > Number(policy.applied_revision)) state = 'rulesPending';
+  else if (Number.isFinite(synchronized)) state = 'rulesApplied';
+  status.textContent = deviceCopy(language, state);
+  status.dataset.state = state;
+  syncStatus.textContent = Number.isFinite(synchronized)
+    ? deviceCopy(language, 'lastSync') + ' ' + new Date(synchronized).toLocaleString(language) : '';
+  const reasons = devicePolicyFailureReasons(policy, language);
+  diagnostics.replaceChildren();
+  diagnostics.hidden = !reasons.length;
+  for (const reason of reasons) {
+    const item = diagnostics.ownerDocument.createElement('li');
+    item.textContent = reason;
+    diagnostics.append(item);
+  }
+}
+
+export function startDevicePolicyStatusRefresh(host, {
+  loadPolicy, renderStatus, isBusy = () => false, getVersion = () => 0, isCurrent = () => true
+}) {
+  let disposed = false;
+  let timer;
+  let observer;
+  const active = () => !disposed && host.isConnected && isCurrent();
+  const dispose = () => {
+    disposed = true;
+    clearTimeout(timer);
+    observer?.disconnect();
+  };
+  const schedule = () => {
+    if (active()) timer = setTimeout(refresh, 25_000);
+    else dispose();
+  };
+  async function refresh() {
+    if (!active()) { dispose(); return; }
+    const version = getVersion();
+    try {
+      if (!isBusy()) {
+        const policy = await loadPolicy();
+        if (active() && !isBusy() && getVersion() === version && policy &&
+            Number.isSafeInteger(Number(policy.revision))) renderStatus(policy);
+      }
+    } catch {
+      // Keep the last reported status when a background refresh cannot reach the service.
+    } finally {
+      schedule();
+    }
+  }
+  if (globalThis.MutationObserver && host.ownerDocument?.documentElement) {
+    observer = new MutationObserver(() => { if (!active()) dispose(); });
+    observer.observe(host.ownerDocument.documentElement, { childList: true, subtree: true });
+  }
+  schedule();
+  return { dispose };
+}
 
 export function normalizeRuleTarget(kind, input) {
   const value = input.trim();
@@ -67,6 +157,7 @@ export function mountDeviceControls(host, options) {
       <button type="button" class="button" data-refresh-policy>${copy('refresh')}</button></div>
     <div class="device-policy-feedback">
       <p data-policy-status role="status" aria-live="polite"></p>
+      <ul data-policy-diagnostics hidden></ul>
       <small data-policy-sync></small>
     </div>
     <p data-policy-error role="alert" hidden></p>
@@ -185,6 +276,7 @@ export function mountDeviceControls(host, options) {
   const rules = host.querySelector('[data-rules]');
   const status = rules.querySelector('[data-policy-status]');
   const syncStatus = rules.querySelector('[data-policy-sync]');
+  const diagnostics = rules.querySelector('[data-policy-diagnostics]');
   const policyError = rules.querySelector('[data-policy-error]');
   const list = rules.querySelector('[data-rule-list]');
   const form = rules.querySelector('[data-rule-form]');
@@ -202,6 +294,7 @@ export function mountDeviceControls(host, options) {
   let savedPolicy;
   let savedProfile = '';
   let busy = false;
+  let policyOperation = 0;
 
   function setError(message) {
     policyError.textContent = message;
@@ -210,15 +303,7 @@ export function mountDeviceControls(host, options) {
 
   function renderPolicy(policy) {
     savedPolicy = policy;
-    const synchronized = Date.parse(policy.last_sync_at);
-    let state = 'neverSynced';
-    if (policy.apply_failed) state = 'rulesFailed';
-    else if (Number(policy.revision) > Number(policy.applied_revision)) state = 'rulesPending';
-    else if (Number.isFinite(synchronized)) state = 'rulesApplied';
-    status.textContent = copy(state);
-    status.dataset.state = state;
-    syncStatus.textContent = Number.isFinite(synchronized)
-      ? copy('lastSync') + ' ' + new Date(synchronized).toLocaleString(language) : '';
+    renderStatus(policy);
     const supportsSettings = typeof policy.app_requests_enabled === 'boolean';
     settings.hidden = !supportsSettings;
     if (bulk) bulk.hidden = !supportsSettings;
@@ -297,6 +382,7 @@ export function mountDeviceControls(host, options) {
   async function runPolicy(operation) {
     if (busy) return;
     busy = true;
+    policyOperation++;
     rules.setAttribute('aria-busy', 'true');
     rules.querySelectorAll('button, input, select').forEach(element => { element.disabled = true; });
     setError('');
@@ -442,4 +528,18 @@ export function mountDeviceControls(host, options) {
   refresh.onclick = () => runPolicy(() => api.loadDevicePolicy(device.id));
   status.textContent = copy('wait');
   refresh.click();
+  function renderStatus(policy) {
+    // A later form error can restore the saved settings; keep its status current too.
+    if (savedPolicy && savedPolicy !== policy) savedPolicy = {
+      ...savedPolicy, revision: policy.revision, applied_revision: policy.applied_revision,
+      last_sync_at: policy.last_sync_at, apply_failed: policy.apply_failed,
+      apply_diagnostics: policy.apply_diagnostics
+    };
+    renderDevicePolicyStatus({ status, syncStatus, diagnostics }, policy, language);
+  }
+  return startDevicePolicyStatusRefresh(host, {
+    loadPolicy: () => api.loadDevicePolicy(device.id), renderStatus,
+    isBusy: () => busy, getVersion: () => policyOperation,
+    isCurrent: () => host.querySelector('[data-rules]') === rules
+  });
 }
