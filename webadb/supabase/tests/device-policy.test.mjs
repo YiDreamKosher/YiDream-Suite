@@ -2,6 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { testPolicyDiagnostics } from './policy-diagnostics.test.mjs';
+import { testDeviceClients } from './device-client.test.mjs';
 
 const db = new PGlite();
 await db.waitReady;
@@ -1361,6 +1362,8 @@ await testPolicyDiagnostics({
   register, createAccount, assignAccount, redeem, adminPolicy, phonePolicy, phonePolicyV2,
   report, reportV2, setRule, setWindow,
 });
+
+await testDeviceClients({ db, loadMigration, act, scalar, owner, adminA, adminB, customer, register });
 
 await db.close();
 console.log('Device rules: USB identity, account and shop isolation, activation, policy delivery, and permanent and timed requests passed.');

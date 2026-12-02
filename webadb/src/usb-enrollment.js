@@ -5,6 +5,7 @@ import { ANDROID_PROFILES, PROFILE_VERSION_CODE, isProfileProtected, profileApps
 import { prepareProfiledUsbPhone } from './usb-profile-policy.js';
 import { deviceCopy } from './device-control-copy.js';
 import { mountDeviceEnrollment } from './device-enrollment.js';
+import { mountDeviceClient } from './device-client.js';
 import { parseProfileDefaults, profileText } from './profile-defaults.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
@@ -20,6 +21,8 @@ export function mountUsbEnrollment(host, usb, options) {
     step: usb.info ? 1 : 0,
     busy: false,
     preparedSerial: null,
+    registeredSerial: null,
+    configurationConfirmed: false,
     registration: null,
     phone: null,
     profile: '',
@@ -33,6 +36,9 @@ export function mountUsbEnrollment(host, usb, options) {
   let disposed = false;
   let enrollmentHost;
   let enrollment;
+  let clientHost;
+  let clientAssignment;
+  let clientLoadVersion = 0;
 
   const active = () => !disposed && host.isConnected;
   const find = selector => host.querySelector(selector);
@@ -87,7 +93,10 @@ export function mountUsbEnrollment(host, usb, options) {
         state.preparedSerial = null;
         state.step = 1;
       }
-      if (error?.message === 'PROFILE_DEFAULTS_CHANGED') state.catalog = null;
+      if (error?.message === 'PROFILE_DEFAULTS_CHANGED') {
+        state.catalog = null;
+        state.step = 1;
+      }
     } finally {
       state.busy = false;
       state.progress = '';
@@ -114,17 +123,17 @@ export function mountUsbEnrollment(host, usb, options) {
     if (!YiDreamAdb.supported) throw new Error('UNSUPPORTED');
     await usb.connect();
     if (!active()) return;
-    if (state.registration && state.preparedSerial !== usb.info.serial) {
+    if (state.registration && state.registeredSerial !== usb.info.serial) {
       await usb.disconnect();
       throw new Error(copy('wrongPhone'));
     }
-    if (state.preparedSerial !== usb.info.serial) {
+    if (!state.registration && state.preparedSerial !== usb.info.serial) {
       state.preparedSerial = null;
       state.registration = null;
     }
     state.phone = { ...usb.info };
-    state.step = state.registration ? 2 : 1;
-    if (!state.registration) await readInstalledPackages();
+    state.step = state.registration ? state.step : 1;
+    if (!state.registration || state.step === 1) await readInstalledPackages();
   }
 
   async function prepare() {
@@ -145,18 +154,33 @@ export function mountUsbEnrollment(host, usb, options) {
       crypto.randomUUID(), selected, state.catalog, selectedFamilies);
     const release = await fetchCurrentApk(fetch, crypto, PROFILE_VERSION_CODE);
     checkPhone(phone.serial);
+    state.configurationConfirmed = false;
+    state.preparedSerial = null;
+    enrollment?.dispose();
+    enrollment = enrollmentHost = null;
     const record = await prepareProfiledUsbPhone(usb, release, config, api, targetDevice?.id || null,
       phase => progress(copy(phase === 'install' ? 'install' : phase === 'owner' ? 'manage' : phase === 'apply' ? 'applying' : 'register')),
-      () => checkPhone(phone.serial));
+      () => checkPhone(phone.serial), record => {
+        if (state.registration?.device_id !== record.device_id) {
+          clientLoadVersion++;
+          clientAssignment?.dispose();
+          clientAssignment = clientHost = null;
+        }
+        state.phone = phone;
+        state.registeredSerial = phone.serial;
+        state.registration = record;
+        state.step = 2;
+      });
     checkPhone(phone.serial);
     state.phone = phone;
     state.preparedSerial = phone.serial;
+    state.configurationConfirmed = true;
     state.registration = record;
     state.step = 2;
   }
 
   async function approve() {
-    if (!owner || !state.registration) return;
+    if (!owner || !state.registration || !state.configurationConfirmed) return;
     await api.setDeviceConfigured(state.registration.device_id, true);
     await checkApproval();
   }
@@ -224,13 +248,34 @@ export function mountUsbEnrollment(host, usb, options) {
       <b>${copy('deviceId')}</b>
       <div class="setup-id"><code dir="ltr">${escape(device_id)}</code>
         <button type="button" class="ghost" data-copy-id>${copy('copy')}</button></div>
-      ${ready ? '<div data-setup-enrollment></div>' : `<p>${copy(owner ? 'approvalHint' : 'awaiting')}</p>
+      <section data-setup-client></section>
+      ${!state.configurationConfirmed ? `<p class="setup-pending">${copy('configPendingClient')}</p>
+        ${usb.info ? `<button type="button" class="primary" data-prepare>${copy('resumePreparation')}</button>` : ''}` :
+        ready ? '<div data-setup-enrollment></div>' : `<p>${copy(owner ? 'approvalHint' : 'awaiting')}</p>
         <button type="button" class="primary" data-approval>${copy(owner ? 'approval' : 'checkApproval')}</button>`}
       <div class="setup-record-actions">
         <button type="button" class="ghost" data-open-record>${copy('details')}</button>
         ${!usb.info ? `<button type="button" class="ghost" data-connect>${copy('connectPhone')}</button>` : ''}
       </div>
     </div>`;
+  }
+
+  async function loadClientAssignment() {
+    const version = ++clientLoadVersion;
+    const id = state.registration.device_id;
+    const current = () => active() && version === clientLoadVersion && state.registration?.device_id === id;
+    clientHost.innerHTML = `<p role="status">${copy('wait')}</p>`;
+    try {
+      const context = await api.loadDeviceClientContext(id);
+      if (!current()) return;
+      if (context?.device?.id !== id || !Array.isArray(context.clients)) throw new Error('DEVICE_NOT_AVAILABLE');
+      clientAssignment = mountDeviceClient(clientHost, { ...context, language, api });
+    } catch {
+      if (!current()) return;
+      clientHost.innerHTML = `<p role="alert">${copy('clientLoadFailed')}</p>
+        <button type="button" class="ghost" data-retry-client>${copy('retry')}</button>`;
+      clientHost.querySelector('[data-retry-client]').onclick = loadClientAssignment;
+    }
   }
 
   async function copyText(value, button) {
@@ -249,6 +294,7 @@ export function mountUsbEnrollment(host, usb, options) {
   function render() {
     if (!active()) return;
     const { step, busy } = state;
+    const activeStep = step === 2 && !state.configurationConfirmed ? 1 : step;
     const knownId = state.registration?.device_id || targetDevice?.id;
     const steps = ['connect', 'prepare', 'activate'];
     const phone = usb.info || state.phone;
@@ -267,8 +313,8 @@ export function mountUsbEnrollment(host, usb, options) {
     host.classList.add('android-guided');
     host.innerHTML = `<div class="setup-heading"><h2>${copy('setup')}</h2></div>
       <ol class="setup-progress" aria-label="${copy('setup')}">
-        ${steps.map((key, index) => `<li ${index === step ? 'aria-current="step"' : ''}
-          class="${index < step ? 'complete' : ''}"><span aria-hidden="true">${index + 1}</span>
+        ${steps.map((key, index) => `<li ${index === activeStep ? 'aria-current="step"' : ''}
+          class="${index < activeStep ? 'complete' : ''}"><span aria-hidden="true">${index + 1}</span>
           <b>${copy(key)}</b></li>`).join('')}
       </ol>
       <section class="setup-card" aria-busy="${busy}">
@@ -280,6 +326,7 @@ export function mountUsbEnrollment(host, usb, options) {
             ? `<button type="button" class="ghost" data-open-record>${copy('enrollmentWithoutUsb')}</button>` : ''}` : ''}
         ${phoneInfo}
         ${step === 0 ? connectBody : step === 1 ? prepareBody : registrationPanel()}
+        ${step < 2 && state.registration ? '<section data-setup-client></section>' : ''}
         <p class="setup-error" role="alert" ${state.error ? '' : 'hidden'}>${escape(state.error)}</p>
         <p class="setup-status" data-setup-status role="status">${busy ? escape(state.progress || copy('wait')) : ''}</p>
         ${connected ? `<div class="setup-record-actions">
@@ -316,6 +363,14 @@ export function mountUsbEnrollment(host, usb, options) {
       });
     });
     find('[data-setup-extra]')?.addEventListener('input', event => { state.extra = event.currentTarget.value; });
+    const clientSlot = find('[data-setup-client]');
+    if (clientSlot) {
+      if (clientHost) clientSlot.replaceWith(clientHost);
+      else {
+        clientHost = clientSlot;
+        void loadClientAssignment();
+      }
+    }
     const enrollmentSlot = find('[data-setup-enrollment]');
     if (enrollmentSlot) {
       if (enrollmentHost) {
@@ -357,6 +412,8 @@ export function mountUsbEnrollment(host, usb, options) {
     disconnected,
     dispose() {
       disposed = true;
+      clientLoadVersion++;
+      clientAssignment?.dispose();
       enrollment?.dispose();
     }
   };

@@ -117,3 +117,27 @@ test('missing phone acknowledgement never returns an enrollment-ready record', a
   await assert.rejects(prepareProfiledUsbPhone(f.client, { blob: new Blob(['fixture']) }, f.config, f.api, null), /CONFIGURATION_NOT_CONFIRMED/);
   assert.deepEqual(f.events, ['register', 'policy', 'install', 'owner', 'apply', 'failed-receipt']);
 });
+
+test('a missing receipt preserves the validated server record for client association without confirming preparation', async () => {
+  const f = preparationFixture();
+  let registered;
+  f.client.confirmConfiguration = async () => { throw new Error('CONFIGURATION_NOT_CONFIRMED'); };
+  await assert.rejects(prepareProfiledUsbPhone(f.client, { blob: new Blob(['fixture']) }, f.config, f.api, null,
+    () => {}, () => {}, record => { registered = record; }), /CONFIGURATION_NOT_CONFIRMED/);
+  assert.equal(registered.device_id, id);
+  assert.equal(registered.configuration_status, 'pending');
+  assert.deepEqual(f.events, ['register', 'policy', 'install', 'owner', 'apply']);
+});
+
+test('registration callbacks cannot bypass a rejected profile or a replacement USB connection', async () => {
+  const denied = preparationFixture();
+  denied.api.saveUsbAppProfile = async () => { throw new Error('USB_PROFILE_APP_DENIED'); };
+  let callbacks = 0;
+  await assert.rejects(prepareProfiledUsbPhone(denied.client, {}, denied.config, denied.api, null,
+    () => {}, () => {}, () => { callbacks++; }), /USB_PROFILE_APP_DENIED/);
+  assert.equal(callbacks, 0);
+  const changed = preparationFixture();
+  await assert.rejects(prepareProfiledUsbPhone(changed.client, {}, changed.config, changed.api, null,
+    () => {}, () => {}, () => { changed.client.info = { serial: 'replacement' }; }), /NOT_CONNECTED/);
+  assert.deepEqual(changed.events, ['register', 'policy']);
+});

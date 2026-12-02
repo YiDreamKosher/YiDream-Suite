@@ -202,9 +202,10 @@ function mountedControlsFixture() {
   const sections = make(), sectionWeb = make(), sectionStore = make(), sectionHint = make();
   sections.querySelector = selector => selector === '[data-web-enabled]' ? sectionWeb
     : selector === '[data-store-enabled]' ? sectionStore : sectionHint;
-  const clientForm = make(); clientForm.elements = { client: make() };
-  const clientNodes = new Map([['[data-client-status]', make()], ['button', make()]]);
-  clientForm.querySelector = selector => clientNodes.get(selector);
+  const clientForm = make(); clientForm.elements = { name: make(), group: make() };
+  const clientHost = { isConnected: true, classList: { add() {} }, innerHTML: '',
+    querySelector: () => clientForm, querySelectorAll: () => [],
+    replaceChildren() { this.innerHTML = ''; } };
   const rules = make();
   const children = new Map([
     ['[data-policy-status]', nodes.status], ['[data-policy-sync]', nodes.syncStatus],
@@ -216,7 +217,7 @@ function mountedControlsFixture() {
   ]);
   rules.querySelector = selector => children.get(selector) || null;
   const host = { isConnected: true, ownerDocument: document, innerHTML: '', querySelector: selector =>
-    selector === '[data-client-form]' ? clientForm : selector === '[data-rules]' ? rules : null };
+    selector === '[data-client-assignment-host]' ? clientHost : selector === '[data-rules]' ? rules : null };
   return { host, nodes, settings, form, sections, children };
 }
 

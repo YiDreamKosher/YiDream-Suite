@@ -156,6 +156,24 @@ export async function deviceRegistration(id) {
   return { device_id: data.id, configuration_status: data.configuration_status };
 }
 
+export async function loadDeviceClientContext(id) {
+  const d = mustDb();
+  const { data: device, error } = await d.from('devices')
+    .select('id,user_id,client_id,name,platform,configuration_status').eq('id', id).single();
+  if (error) throw error;
+  const { data: clients, error: clientError } = await d.from('clients')
+    .select('id,user_id,name,group_name,created_at').eq('user_id', device.user_id)
+    .order('name');
+  if (clientError) throw clientError;
+  return { device, clients };
+}
+
+export function createDeviceClient(id, { name, group, requestId }) {
+  return deviceRpc('yd_create_device_client', {
+    target_device: id, client_name: name, client_group: group || '', request_id: requestId
+  });
+}
+
 export function assignDeviceClient(id, clientId) {
   return deviceRpc('yd_assign_device_client', { target_device: id, target_client: clientId || null });
 }
