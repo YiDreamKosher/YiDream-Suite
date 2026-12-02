@@ -1,0 +1,16 @@
+.device-client { margin-block: 20px; padding-block-start: 18px; border-block-start: 1px solid var(--line, #dce4f2); }
+.device-client-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+.device-client-heading h3 { margin: 0; font-size: 16px; }
+.device-client-heading [data-client-assigned] { color: var(--muted, #657795); font-size: 14px; overflow-wrap: anywhere; }
+.device-client-modes { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 16px; }
+.device-client-modes .button { flex: 1 1 200px; }
+.device-client-modes [aria-pressed="true"] { background: var(--soft, #f0eaff); color: var(--accent, #6d51d7); border-color: currentColor; }
+.device-client-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: end; }
+.device-client-fields label { display: grid; gap: 6px; min-width: 0; font-size: 14px; font-weight: 600; }
+.device-client-fields :is(input, select) { width: 100%; box-sizing: border-box; }
+.device-client-fields > :is(p, button) { grid-column: 1 / -1; }
+.device-client-fields > button { justify-self: start; }
+.device-client-note { color: var(--muted, #657795); font-size: 13px; line-height: 1.6; margin-block: 10px; }
+.device-client-feedback { color: var(--muted, #657795); font-size: 14px; }
+.device-client-error { color: #b42318; font-size: 14px; }
+@media (max-width: 520px) { .device-client-fields { grid-template-columns: minmax(0, 1fr); } .device-client-fields > button { justify-self: stretch; } }

@@ -55,7 +55,7 @@ export function confirmedUsbConfiguration(configuration, policy) {
 
 /** A fresh server denial must stop preparation before any physical app-policy mutation. */
 export async function prepareProfiledUsbPhone(client, release, configuration, api, targetDevice,
-    report = () => {}, ensureCurrent = () => {}) {
+    report = () => {}, ensureCurrent = () => {}, onRegistered = () => {}) {
   const serial = client.info?.serial;
   if (!serial) throw new Error('NOT_CONNECTED');
   const connected = () => {
@@ -66,6 +66,10 @@ export async function prepareProfiledUsbPhone(client, release, configuration, ap
   const record = await registerPreparedUsbPhone(api, { ...client.info }, targetDevice, configuration, connected);
   connected();
   const confirmed = confirmedUsbConfiguration(configuration, record.preparation_policy);
+  // Keep the server record available even if physical preparation cannot finish.
+  // Registration is deliberately separate from the phone's applied-profile receipt.
+  await onRegistered(record);
+  connected();
   await preparePhone(client, release, report);
   connected();
   report('apply');

@@ -1,5 +1,6 @@
 import { deviceCopy } from './device-control-copy.js';
 import { mountDeviceVideoControls, mediaCopy, visibleAppRules, videoClosesApp } from './device-video-controls.js';
+import { mountDeviceClient } from './device-client.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -134,7 +135,7 @@ export function deviceSections(policy) {
 }
 
 export function mountDeviceControls(host, options) {
-  const { device, devices = [], clients, language, packages, api } = options;
+  const { device, devices = [], clients = [], language, packages, api } = options;
   const copy = key => deviceCopy(language, key);
   const eligibleClients = clients.filter(client => client.user_id === device.user_id);
   const controlsAvailable = device.platform === 'Android' && device.configuration_status === 'configured';
@@ -143,15 +144,7 @@ export function mountDeviceControls(host, options) {
   const permissionOptions = `<option value="">${copy('keepPermission')}</option>
     <option value="on">${copy('enablePermission')}</option><option value="off">${copy('disablePermission')}</option>`;
   const assignedClient = eligibleClients.find(client => client.id === device.client_id);
-  const clientFormMarkup = `<form class="device-client-form" data-client-form>
-    <label>${copy('client')}<select name="client">
-      <option value="">${copy('noClient')}</option>
-      ${eligibleClients.map(client => `<option value="${escape(client.id)}"
-        ${client.id === device.client_id ? 'selected' : ''}>${escape(client.name)}</option>`).join('')}
-    </select></label>
-    <button class="button" type="submit">${copy('saveClient')}</button>
-    <p data-client-status role="status"></p>
-  </form>`;
+  const clientFormMarkup = '<div data-client-assignment-host></div>';
   host.innerHTML = `${controlsAvailable ? `<section class="device-rules" data-rules>
     <div class="device-rules-heading"><h3>${copy('deviceManager')}</h3>
       <button type="button" class="button" data-refresh-policy>${copy('refresh')}</button></div>
@@ -246,33 +239,17 @@ export function mountDeviceControls(host, options) {
     return copy('retry');
   }
 
-  const clientForm = host.querySelector('[data-client-form]');
-  const clientStatus = clientForm.querySelector('[data-client-status]');
-  const clientSelect = clientForm.elements.client;
-  const saveClient = clientForm.querySelector('button');
-  clientForm.addEventListener('submit', async event => {
-    event.preventDefault();
-    if (saveClient.disabled) return;
-    saveClient.disabled = clientSelect.disabled = true;
-    clientStatus.textContent = copy('wait');
-    try {
-      const value = clientSelect.value || null;
-      await api.assignDeviceClient(device.id, value);
-      device.client_id = value;
+  const clientControls = mountDeviceClient(host.querySelector('[data-client-assignment-host]'), {
+    device, clients, language, api,
+    onAssignment(value, client) {
       const clientSummary = host.querySelector('[data-assigned-client]');
-      if (clientSummary) {
-        clientSummary.textContent = eligibleClients.find(client => client.id === value)?.name || copy('noClient');
-      }
-      options.onAssignment?.(value);
-      clientStatus.textContent = copy('savedClient');
-    } catch (error) {
-      clientStatus.textContent = failure(error);
-    } finally {
-      saveClient.disabled = clientSelect.disabled = false;
+      if (clientSummary) clientSummary.textContent = clients.find(item =>
+        item.id === value && item.user_id === device.user_id)?.name || copy('noClient');
+      return options.onAssignment?.(value, client);
     }
   });
 
-  if (!controlsAvailable) return;
+  if (!controlsAvailable) return clientControls;
   const rules = host.querySelector('[data-rules]');
   const status = rules.querySelector('[data-policy-status]');
   const syncStatus = rules.querySelector('[data-policy-sync]');
@@ -537,9 +514,10 @@ export function mountDeviceControls(host, options) {
     };
     renderDevicePolicyStatus({ status, syncStatus, diagnostics }, policy, language);
   }
-  return startDevicePolicyStatusRefresh(host, {
+  const policyRefresh = startDevicePolicyStatusRefresh(host, {
     loadPolicy: () => api.loadDevicePolicy(device.id), renderStatus,
     isBusy: () => busy, getVersion: () => policyOperation,
     isCurrent: () => host.querySelector('[data-rules]') === rules
   });
+  return { dispose() { policyRefresh.dispose(); clientControls.dispose(); } };
 }
