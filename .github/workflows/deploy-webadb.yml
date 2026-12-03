@@ -33,7 +33,7 @@ jobs:
           mkdir -p webadb/public
           SOURCE_REVISION="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           curl --fail --silent --show-error --retry 3 "https://yidreamkosher.github.io/YiDream/version.json?build=$SOURCE_REVISION" -o "$RUNNER_TEMP/yidream-version.json"
-          jq -e '.versionCode >= 30' "$RUNNER_TEMP/yidream-version.json" > /dev/null
+          jq -e '.versionCode >= 31' "$RUNNER_TEMP/yidream-version.json" > /dev/null
           ADVERTISED_APK_URL=$(jq -er '.apkUrl | select(. == "https://yidreamkosher.github.io/YiDream/admin/yidream.apk" or . == "https://qinfrance.github.io/YiDream/admin/yidream.apk")' "$RUNNER_TEMP/yidream-version.json")
           APK_URL="https://yidreamkosher.github.io/YiDream/admin/yidream.apk"
           APK_SHA=$(jq -er '.apkSha256 | select(test("^[a-fA-F0-9]{64}$"))' "$RUNNER_TEMP/yidream-version.json")
