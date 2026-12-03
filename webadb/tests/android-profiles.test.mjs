@@ -9,7 +9,7 @@ const mp3Apps = [
   'com.android.calculator2', 'com.google.android.calculator', 'com.android.deskclock', 'com.google.android.deskclock',
   'com.android.calendar', 'com.google.android.calendar', 'com.android.soundrecorder', 'com.google.android.apps.recorder',
   'com.android.notes', 'com.android.notepad', 'com.google.android.keep',
-  'com.jtech.zemer', 'tfilon.tfilon', 'net.calj.android', 'com.rhmsoft.pulsar', 'com.pixel.offlineplayer', 'com.theveloper.pixelplayer', 'com.pixelmusickosher.player.debug', 'app.tfs.prod', 'app.tfs.music', 'com.teslacoilsw.launcher', 'fm.jewishmusic.application'
+  'com.jtech.zemer', 'tfilon.tfilon', 'net.calj.android', 'com.rhmsoft.pulsar', 'com.pixel.offlineplayer', 'com.theveloper.pixelplayer', 'com.pixelmusickosher.player.debug', 'app.tfs.prod', 'app.tfs.music', 'com.teslacoilsw.launcher', 'com.android.documentsui', 'com.google.android.documentsui', 'fm.jewishmusic.application'
 ];
 const requestId = 'a5d058ac-a16f-4e9d-af54-9a7204923695';
 
@@ -50,6 +50,21 @@ test('Nova Launcher is inherited as the exact approved app without authorizing o
     const apps = profileApps(profile);
     assert.deepEqual(apps.find(app=>app.name==='Nova Launcher').packageNames,['com.teslacoilsw.launcher']);
     assert.equal(apps.flatMap(app=>app.packageNames).includes('com.teslacoilsw.launcher.prime'),false);
+  }
+});
+
+test('stock Android Files is one inherited choice with an explicit video exception', () => {
+  for (const profile of ['mp3', 'qin']) {
+    const files = profileApps(profile).filter(app => app.name === 'Fichiers Android');
+    assert.equal(files.length, 1);
+    assert.deepEqual(files[0].packageNames, ['com.android.documentsui', 'com.google.android.documentsui']);
+    assert.equal(files[0].videoCapable, true);
+    assert.equal(files[0].allowVideo, true);
+    const allowed = profileAllowList(profile, null, '');
+    assert.equal(allowed.includes('com.google.android.apps.nbu.files'), false);
+    assert.equal(allowed.includes('com.sec.android.app.myfiles'), false);
+    const withoutFiles = allowed.filter(name => !files[0].packageNames.includes(name));
+    assert.equal(profileAllowList(profile, null, '', withoutFiles).some(name => files[0].packageNames.includes(name)), false);
   }
 });
 

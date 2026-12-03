@@ -7,6 +7,7 @@ import { testPixelPlayerProfile } from './pixel-player-profile.test.mjs';
 import { testYuniProfile } from './yuni-profile.test.mjs';
 import { testMusic24sixProfile } from './music-24six-profile.test.mjs';
 import { testNovaLauncherProfile } from './nova-launcher-profile.test.mjs';
+import { testAndroidFilesProfile } from './android-files-profile.test.mjs';
 import { testDeviceAppInventory } from './device-app-inventory.test.mjs';
 
 const db = new PGlite();
@@ -1377,6 +1378,8 @@ await testYuniProfile({ db, loadMigration, scalar, owner, adminA });
 await testMusic24sixProfile({ db, loadMigration, scalar, owner, adminA });
 
 await testNovaLauncherProfile({ db, loadMigration, scalar, owner, adminA });
+
+await testAndroidFilesProfile({ db, loadMigration, scalar, owner, adminA });
 
 await testDeviceAppInventory({ db, loadMigration, act, scalar, owner, adminA, adminB, customer,
   register, createAccount, assignAccount, redeem, adminPolicy, phonePolicyV2, reportV2, setRule });

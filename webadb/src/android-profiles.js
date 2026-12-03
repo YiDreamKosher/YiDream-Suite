@@ -25,6 +25,7 @@ const baseApps = [
   ['24Six', 'app.tfs.prod'],
   ['24Six Music', 'app.tfs.music'],
   ['Nova Launcher', 'com.teslacoilsw.launcher'],
+  ['Fichiers Android', 'com.android.documentsui', 'com.google.android.documentsui'],
   ['Zing', 'fm.jewishmusic.application']
 ];
 const qinApps = [
@@ -71,7 +72,8 @@ export function profileApps(profile, catalog = null) {
       name, packageName: packageNames[0], packageNames, builtIn: true
     })),
     ...baseApps.concat(profile === 'qin' ? qinApps : []).map(([name, ...packageNames]) => ({
-      name, packageName: packageNames[0], packageNames, builtIn: false
+      name, packageName: packageNames[0], packageNames, builtIn: false,
+      ...(packageNames.includes('com.android.documentsui') ? { videoCapable: true, allowVideo: true } : {})
     }))
   ];
 }
