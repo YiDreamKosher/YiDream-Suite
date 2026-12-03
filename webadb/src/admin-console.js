@@ -12,6 +12,7 @@ import { mountProfileDefaults, profileText } from './profile-defaults.js';
 import './profile-defaults.css';
 import './device-controls.css';
 import './device-client.css';
+import './device-app-inventory.css';
 import './admin-simple.css';
 import './suite-refinement.css';
 import { runGate } from './gate.js';

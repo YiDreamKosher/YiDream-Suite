@@ -75,7 +75,7 @@ function element(document) {
   };
 }
 function statusFixture() {
-  const document = { documentElement: {}, createElement: () => element(document) };
+  const document = { documentElement: {}, createElement: tag => ({ ...element(document), tagName: tag }) };
   return { status: element(document), syncStatus: element(document), diagnostics: element(document) };
 }
 
@@ -184,7 +184,7 @@ test('polling skips busy forms and discards replies superseded by a save or unmo
   refresh.dispose();
 });
 
-function mountedControlsFixture() {
+function mountedControlsFixture({ inventory = false } = {}) {
   const nodes = statusFixture();
   const document = nodes.status.ownerDocument;
   const make = () => element(document);
@@ -206,6 +206,17 @@ function mountedControlsFixture() {
   const clientHost = { isConnected: true, classList: { add() {} }, innerHTML: '',
     querySelector: () => clientForm, querySelectorAll: () => [],
     replaceChildren() { this.innerHTML = ''; } };
+  const inventoryNodes = new Map(['root', 'search', 'filter', 'refresh', 'report', 'error', 'partial', 'pending', 'confirmed', 'list']
+    .map(key => [key, make()]));
+  inventoryNodes.get('filter').value = 'hidden';
+  for (const key of ['error', 'partial', 'pending', 'confirmed']) inventoryNodes.get(key).hidden = true;
+  const inventorySelectors = new Map([
+    ['[data-app-inventory-root]', 'root'], ['[data-app-search]', 'search'], ['[data-app-filter]', 'filter'],
+    ['[data-app-refresh]', 'refresh'], ['[data-app-report]', 'report'], ['[data-app-error]', 'error'],
+    ['[data-app-partial]', 'partial'], ['[data-app-pending]', 'pending'], ['[data-app-confirmed]', 'confirmed'], ['[data-phone-apps]', 'list']
+  ]);
+  const inventoryHost = { isConnected: true, innerHTML: '', ownerDocument: document,
+    querySelector: selector => inventoryNodes.get(inventorySelectors.get(selector)) };
   const rules = make();
   const children = new Map([
     ['[data-policy-status]', nodes.status], ['[data-policy-sync]', nodes.syncStatus],
@@ -216,9 +227,10 @@ function mountedControlsFixture() {
     ['[data-store-enabled]', sectionStore], ['[data-sections-status]', make()], ['[data-rule-count]', make()]
   ]);
   rules.querySelector = selector => children.get(selector) || null;
+  if (inventory) children.set('[data-device-app-inventory]', inventoryHost);
   const host = { isConnected: true, ownerDocument: document, innerHTML: '', querySelector: selector =>
     selector === '[data-client-assignment-host]' ? clientHost : selector === '[data-rules]' ? rules : null };
-  return { host, nodes, settings, form, sections, children };
+  return { host, nodes, settings, form, sections, children, inventoryNodes };
 }
 
 test('mounted controls refresh only status and preserve unsaved profile, permission and rule fields', async t => {
@@ -264,4 +276,50 @@ test('mounted controls refresh only status and preserve unsaved profile, permiss
   assert.equal(fixture.nodes.status.dataset.state, 'rulesApplied');
   controller.dispose();
   assert.equal(clock.timers.size, 0);
+});
+
+test('phone-app reactivation uses the device rule API, updates the main policy status and waits for inventory confirmation', async t => {
+  const f = mountedControlsFixture({ inventory: true });
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  globalThis.document = f.host.ownerDocument;
+  let controller;
+  t.after(() => {
+    controller?.dispose();
+    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
+    else delete globalThis.document;
+  });
+  const id = '20000000-0000-4000-8000-000000000001';
+  const name = 'com.example.music';
+  let policy = { revision: 7, applied_revision: 7, apply_failed: false, last_sync_at: '2026-12-02T17:00:00Z',
+    apps: {}, app_overrides: {}, sites: {}, device_profile: 'mp3', video_blocked: false, video_exceptions: [],
+    app_requests_enabled: false, site_requests_enabled: false, web_enabled: false, app_store_enabled: false };
+  const app = { package_name: name, label: 'Music', hidden: true, enabled: true, system: false, manageable: true, video_capable: false };
+  let inventory = { device_id: id, policy_revision: 7, current_revision: 7, reported_at: '2026-12-02T17:00:00Z',
+    inventory: { schema_version: 1, total_installed: 1, truncated: false, apps: [app] } };
+  const calls = [];
+  controller = mountDeviceControls(f.host, {
+    device: { id, platform: 'Android', configuration_status: 'configured', user_id: 'admin' },
+    clients: [], language: 'fr', packages: [], api: {
+      loadDevicePolicy: async () => policy,
+      loadDeviceApps: async device => { assert.equal(device, id); return inventory; },
+      setDeviceRule: async (...args) => {
+        calls.push(args);
+        policy = { ...policy, revision: 8, apps: { [name]: true }, app_overrides: { [name]: true } };
+        inventory = { ...inventory, current_revision: 8 };
+        return policy;
+      }
+    }
+  });
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  const walk = node => [node, ...node.children.flatMap(walk)];
+  const action = walk(f.inventoryNodes.get('list')).find(node => node.tagName === 'button' && node.textContent === 'Réactiver');
+  assert.ok(action);
+  await action.onclick();
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  assert.deepEqual(calls, [[id, 'app', name, true]]);
+  assert.equal(f.nodes.status.dataset.state, 'rulesPending');
+  assert.equal(f.inventoryNodes.get('confirmed').hidden, true);
+  inventory = { ...inventory, policy_revision: 8, inventory: { ...inventory.inventory, apps: [{ ...app, hidden: false }] } };
+  await f.inventoryNodes.get('refresh').onclick();
+  assert.match(f.inventoryNodes.get('confirmed').textContent, /Réactivation confirmée.*Music/);
 });

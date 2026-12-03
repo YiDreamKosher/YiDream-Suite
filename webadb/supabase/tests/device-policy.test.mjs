@@ -3,6 +3,11 @@ import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { testPolicyDiagnostics } from './policy-diagnostics.test.mjs';
 import { testDeviceClients } from './device-client.test.mjs';
+import { testPixelPlayerProfile } from './pixel-player-profile.test.mjs';
+import { testYuniProfile } from './yuni-profile.test.mjs';
+import { testMusic24sixProfile } from './music-24six-profile.test.mjs';
+import { testNovaLauncherProfile } from './nova-launcher-profile.test.mjs';
+import { testDeviceAppInventory } from './device-app-inventory.test.mjs';
 
 const db = new PGlite();
 await db.waitReady;
@@ -1364,6 +1369,17 @@ await testPolicyDiagnostics({
 });
 
 await testDeviceClients({ db, loadMigration, act, scalar, owner, adminA, adminB, customer, register });
+
+await testPixelPlayerProfile({ db, loadMigration, scalar, owner, adminA });
+
+await testYuniProfile({ db, loadMigration, scalar, owner, adminA });
+
+await testMusic24sixProfile({ db, loadMigration, scalar, owner, adminA });
+
+await testNovaLauncherProfile({ db, loadMigration, scalar, owner, adminA });
+
+await testDeviceAppInventory({ db, loadMigration, act, scalar, owner, adminA, adminB, customer,
+  register, createAccount, assignAccount, redeem, adminPolicy, phonePolicyV2, reportV2, setRule });
 
 await db.close();
 console.log('Device rules: USB identity, account and shop isolation, activation, policy delivery, and permanent and timed requests passed.');
