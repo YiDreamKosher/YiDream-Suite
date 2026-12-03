@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>YiDream Suite</title>
-<link rel="icon" type="image/png" href="assets/yidream-logo.png">
+<link rel="icon" type="image/png" href="assets/icons/yidream-admin.png">
 <style>
 :root{
   --bg:#edf3fc;--surface:#ffffff;--surface2:#f6f9fe;--text:#102448;--muted:#73819a;
@@ -250,7 +250,7 @@ body.dark .code-display{color:#d9ceff}
 <body>
 <div class="app-shell">
 <header class="topbar">
-  <img class="logo-mini" src="assets/yidream-logo.png" alt="YiDream">
+  <img class="logo-mini" src="assets/icons/yidream-admin.png" alt="YiDream">
   <div class="suite-name">YiDream <span>| Suite</span></div>
   <nav class="mac-menu">
     <button onclick="toast('File menu')">File</button><button onclick="toast('Edit menu')">Edit</button><button onclick="toast('View menu')">View</button><button onclick="toast('Window menu')">Window</button><button onclick="toast('Help menu')">Help</button>
@@ -280,7 +280,7 @@ body.dark .code-display{color:#d9ceff}
 <section class="main-window" aria-label="YiDream Admin">
   <div class="windowbar"><span class="traffic"><i></i><i></i><i></i></span><span class="window-title">YiDream Admin</span></div>
   <div class="admin-main">
-    <div class="admin-heading"><img class="admin-ico" src="assets/yidream-logo.png" alt=""><div><h1>YiDream Admin</h1><p id="heroText">One professional suite — with device management centralized in YiDream Admin.</p></div></div>
+    <div class="admin-heading"><img class="admin-ico" src="assets/icons/yidream-admin.png" alt=""><div><h1>YiDream Admin</h1><p id="heroText">One professional suite — with device management centralized in YiDream Admin.</p></div></div>
     <div class="home-box"><div class="empty"><div class="big">▦</div><h3>Your device workspace is ready</h3><p>Create a reseller account or sign in to manage your clients and devices. Nothing is shown here until you add it.</p>
       <div class="home-actions"><button class="primary" onclick="launchApp('Admin')">Open YiDream Admin</button><button class="ghost" onclick="launchApp('Android')">Open YiDream Android</button></div></div></div>
   </div>
@@ -290,19 +290,19 @@ body.dark .code-display{color:#d9ceff}
 </div>
 
 <nav class="dock" aria-label="YiDream apps">
-  <button onclick="launchApp('Android')" title="YiDream Android"><div class="tile android"><img src="assets/yidream-logo.png" alt=""></div><span>Android</span></button>
+  <button onclick="launchApp('Android')" title="YiDream Android"><div class="tile android"><img src="assets/icons/yidream-android.png" alt=""></div><span>Android</span></button>
   <button onclick="launchApp('iOS')" title="YiDream iOS"><div class="tile ios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 19h3"/></svg></div><span>iOS</span></button>
-  <button onclick="launchApp('Admin')" title="YiDream Admin"><div class="tile admin"><img src="assets/yidream-logo.png" alt=""></div><span>Admin</span></button>
+  <button onclick="launchApp('Admin')" title="YiDream Admin"><div class="tile admin"><img src="assets/icons/yidream-admin.png" alt=""></div><span>Admin</span></button>
   <button onclick="launchApp('Info')" title="YiDream Info"><div class="tile info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.7" r="0.3" fill="currentColor"/></svg></div><span>Info</span></button>
 </nav>
 
 <!-- Application window. It is opened ONLY from the application cards/buttons above. -->
 <div class="app-overlay" id="appOverlay">
   <div class="app-window">
-    <div class="app-windowbar"><div class="dots"><i></i><i></i><i></i></div><div class="app-titlewrap"><img src="assets/yidream-logo.png" alt=""><div class="app-title" id="windowTitle">YiDream Admin</div></div><button class="close-app" onclick="closeApp()">×</button></div>
+    <div class="app-windowbar"><div class="dots"><i></i><i></i><i></i></div><div class="app-titlewrap"><img src="assets/icons/yidream-admin.png" alt=""><div class="app-title" id="windowTitle">YiDream Admin</div></div><button class="close-app" onclick="closeApp()">×</button></div>
     <div class="app-inner">
       <aside class="app-sidebar">
-        <div class="app-logo"><img src="assets/yidream-logo.png"><span id="sideBrand">YiDream Admin</span></div>
+        <div class="app-logo"><img src="assets/icons/yidream-admin.png"><span id="sideBrand">YiDream Admin</span></div>
         <div id="appNav"></div>
       </aside>
       <section class="app-content" id="appContent"></section>
@@ -409,6 +409,7 @@ function launchApp(name,section){
  const overlay=document.getElementById('appOverlay');
  const win=overlay.querySelector('.app-window');
  win.classList.toggle('android-theme',name==='Android');
+ for(const image of overlay.querySelectorAll('.app-titlewrap img,.app-logo img'))image.src=name==='Android'?'assets/icons/yidream-android.png':'assets/icons/yidream-admin.png';
  document.getElementById('windowTitle').textContent='YiDream '+name;
  document.getElementById('sideBrand').textContent='YiDream '+name;
  overlay.classList.add('open');
@@ -589,7 +590,7 @@ function renderAndroid(c,s){
 }
 function renderIOS(c,s){
  c.innerHTML=`<div class="ios-coming">
-   <div class="ios-logo-wrap"><img src="assets/yidream-logo.png" alt="YiDream"></div>
+   <div class="ios-logo-wrap"><img src="assets/icons/yidream-admin.png" alt="YiDream"></div>
    <div>
      <div class="eyebrow" style="color:var(--blue);margin-bottom:7px">YIDREAM iOS</div>
      <h2>Currently in development</h2>

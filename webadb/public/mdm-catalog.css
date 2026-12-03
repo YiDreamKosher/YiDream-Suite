@@ -16,6 +16,12 @@
 .catalog-group .app-detail p { font-size: 14px; }
 .catalog-group .pill, .catalog-group .button, .catalog-group .row-more > summary { font-size: 14px; }
 .catalog-group .app-avatar { width: 42px; height: 42px; border-radius: 13px; }
+.app-icon { position: relative; overflow: hidden; }
+.app-icon img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; background: #fff; }
+.app-icon [hidden] { display: none; }
+.editor-app-identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.editor-app-identity > div:last-child { min-width: 0; }
+#catalogIconPreview .app-avatar { width: 48px; height: 48px; border-radius: 14px; }
 .catalog-group .row-actions { grid-column: 1 / -1; justify-content: flex-end; gap: 9px; padding-top: 3px; }
 .catalog-source { border: 1px solid var(--line); border-radius: 12px; background: #ffffff85; margin-top: 12px; }
 .catalog-source > summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 12px 14px; list-style: none; font-size: 14px; color: var(--ink); }

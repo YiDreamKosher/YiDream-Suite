@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { createHash } from 'node:crypto';
 
 const exec = promisify(execFile);
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -83,15 +84,36 @@ test('production build serves all Suite entries, styles, assets and public tools
     assert.equal((await stat(destination)).size, (await stat(source)).size,
       `Public tool must be copied intact: ${relative(root, source)}`);
   }
-  for (const name of ['assets/yidream-logo.png', 'assets/icons/yidream-admin.png']) {
+  for (const name of ['assets/icons/yidream-admin.png','assets/icons/yidream-android.png']) {
     assert.deepEqual(await readFile(join(outdir, name)), await readFile(join(root, name)),
       `Unbundled HTML logo must remain available: ${name}`);
   }
   const builtFiles = await filesIn(join(outdir, 'assets'));
-  for (const logo of ['yidream-logo', 'yidream-admin']) {
+  for (const logo of ['yidream-admin']) {
     assert.ok(builtFiles.some(path => new RegExp(`[/\\\\]${logo}-[\\w-]{6,}\\.png$`).test(path)),
       `Bundled ${logo} asset must be emitted`);
   }
+  assert.equal(createHash('sha256').update(await readFile(join(outdir,'assets/icons/yidream-android.png'))).digest('hex'),
+    'd3c3afe105e9200dbc1aa61b5a4a2fa854d6ab9d543253d6db186da11372f636',
+    'The Android dock tile must reuse the authentic blue Android launcher artwork unchanged');
+  const suiteHtml=await readFile(join(outdir,'index.html'),'utf8');
+  assert.match(suiteHtml,/class="tile android"><img src="assets\/icons\/yidream-android\.png"/);
+  for(const name of ['admin.html','admin/index.html','mdm-admin.html']){
+    const path=join(outdir,name),content=await readFile(path,'utf8');
+    const iconTag=[...content.matchAll(/<link\b[^>]*>/gi)].map(match=>match[0])
+      .find(tag=>attribute(tag,'rel')==='icon');
+    assert.ok(iconTag,`${name} must expose its product icon`);
+    assert.deepEqual(await readFile(localFile(outdir,path,attribute(iconTag,'href'))),
+      await readFile(join(root,'assets/icons/yidream-admin.png')),
+      `${name} must use the authentic Suite/Admin mark without a duplicated wordmark`);
+  }
+  const mdmPath=join(outdir,'mdm-admin.html'),mdm=await readFile(mdmPath,'utf8');
+  const mdmBrand=[...mdm.matchAll(/<img\b[^>]*>/gi)].map(match=>match[0])
+    .find(tag=>attribute(tag,'class')==='brand-mark');
+  assert.deepEqual(await readFile(localFile(outdir,mdmPath,attribute(mdmBrand,'src'))),
+    await readFile(join(root,'assets/icons/yidream-admin.png')),'The direct MDM page must resolve its real brand image');
+  const consoleSource=await readFile(join(root,'src/admin-console.js'),'utf8');
+  assert.doesNotMatch(consoleSource,/assets\/yidream-logo\.png/,'Console and portal share one mark without an embedded wordmark');
   const scripts = await Promise.all(builtFiles.filter(path => path.endsWith('.js')).map(path => readFile(path, 'utf8')));
   assert.ok(scripts.length, 'The build must emit JavaScript');
   const javascript = scripts.join('\n');
