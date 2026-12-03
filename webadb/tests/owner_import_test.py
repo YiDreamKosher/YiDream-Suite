@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import threading
 import unittest
+from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
 MODULE = Path(__file__).parents[1] / "public/tools/yidream-owner-import.py"
@@ -64,9 +65,75 @@ class OwnerAuthorizationTests(unittest.TestCase):
         self.assertIsNone(gateway.NoRedirect().redirect_request(None, None, 302, "Found", {}, "https://elsewhere.example/"))
 
 
+class PlayArtworkTests(unittest.TestCase):
+    icon = "https://play-lh.googleusercontent.com/Official_App-123=w240-h480-rw"
+
+    def listing(self, package="com.example.app", icon=None):
+        return ('<html><head><link rel="canonical" href="https://play.google.com/store/apps/details?id=' +
+            package + '&amp;hl=en"><meta property="og:image" content="' + (icon or self.icon) + '"></head></html>').encode()
+
+    def test_only_bounded_public_https_artwork_is_read_from_the_exact_package_listing(self):
+        calls = []
+        def opener(request, **kwargs):
+            calls.append((request, kwargs))
+            return Response(self.listing(), "text/html; charset=utf-8")
+        self.assertEqual(gateway.read_play_icon("com.example.app", opener), self.icon)
+        request, options = calls[0]
+        self.assertEqual(request.full_url, "https://play.google.com/store/apps/details?id=com.example.app&hl=en")
+        self.assertEqual(options["timeout"], 12)
+        for header in ("Authorization", "Apikey", "Cookie", "Referer"):
+            self.assertIsNone(request.get_header(header))
+        self.assertIsNone(gateway.read_play_icon("com.example.app?url=evil", opener))
+        self.assertEqual(len(calls), 1)
+
+    def test_missing_or_conflicting_canonical_package_and_untrusted_artwork_fail_closed(self):
+        bodies = [self.listing("com.other.app"),
+            b'<meta property="og:image" content="' + self.icon.encode() + b'">',
+            self.listing() + b'<meta property="og:url" content="https://play.google.com/store/apps/details?id=com.other.app">']
+        for value in ["http://play-lh.googleusercontent.com/a", "https://evil.invalid/a", self.icon + "?token=private",
+            self.icon + "#fragment", self.icon.replace("https://", "https://user:secret@"),
+            self.icon.replace(".com/", ".com:443/"), self.icon.replace(".com/", ".com.evil.invalid/"),
+            "data:image/png;base64,AAAA", "https://play-lh.googleusercontent.com/" + "a" * 2048]:
+            bodies.append(self.listing(icon=value))
+        for body in bodies:
+            with self.subTest(body=body[:80]):
+                self.assertIsNone(gateway.read_play_icon("com.example.app", lambda *a, **k: Response(body, "text/html")))
+
+    def test_response_type_size_redirect_and_network_failures_never_become_an_icon(self):
+        responses = [Response(self.listing(), "application/json"),
+            Response(self.listing(), "text/html", size="invalid"),
+            Response(self.listing(), "text/html", size=str(gateway.MAX_PLAY_HTML_BYTES + 1)),
+            Response(b"", "text/html")]
+        redirected = Response(self.listing(), "text/html")
+        redirected.geturl = lambda: "https://elsewhere.invalid/"
+        responses.append(redirected)
+        for response in responses:
+            self.assertIsNone(gateway.read_play_icon("com.example.app", lambda *a, **k: response))
+        with patch.object(gateway, "MAX_PLAY_HTML_BYTES", 64):
+            self.assertIsNone(gateway.read_play_icon("com.example.app", lambda *a, **k: Response(b"x" * 65, "text/html")))
+        def unavailable(*args, **kwargs):
+            raise URLError("unavailable")
+        self.assertIsNone(gateway.read_play_icon("com.example.app", unavailable))
+
+    def test_cached_artwork_is_bounded_and_not_refetched_for_each_catalog_render(self):
+        gateway._icon_cache.clear()
+        clock = [1000]
+        with patch.object(gateway.time, "monotonic", lambda: clock[0]), patch.object(gateway, "read_play_icon", return_value=self.icon) as lookup:
+            self.assertEqual(gateway.cached_play_icon("com.example.app"), self.icon)
+            clock[0] += 10
+            self.assertEqual(gateway.cached_play_icon("com.example.app"), self.icon)
+            self.assertEqual(lookup.call_count, 1)
+            for i in range(130):
+                clock[0] += 1
+                gateway.cached_play_icon("com.example.app" + str(i))
+            self.assertEqual(len(gateway._icon_cache), 128)
+            self.assertNotIn("com.example.app", gateway._icon_cache)
+        gateway._icon_cache.clear()
+
+
 class GatewayHTTPTests(unittest.TestCase):
     def setUp(self):
-        self.authorizations, self.provider_requests = [], []
+        self.authorizations, self.provider_requests, self.play_requests = [], [], []
         self.owner = True
         self.provider_media = "application/vnd.android.package-archive"
         self.provider_body = b"test-apk-content"
@@ -84,6 +151,11 @@ class GatewayHTTPTests(unittest.TestCase):
             def provider_opener(request, **kwargs):
                 test.provider_requests.append(request)
                 return Response(test.provider_body, test.provider_media)
+
+            @staticmethod
+            def play_icon_lookup(package):
+                test.play_requests.append(package)
+                return PlayArtworkTests.icon
         self.server = gateway.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         self.thread.start()
@@ -148,6 +220,29 @@ class GatewayHTTPTests(unittest.TestCase):
         self.provider_media = "application/vnd.android.package-archive"
         self.provider_body = b""
         self.assertEqual(self.request(headers=self.authorized_headers())[0], 502)
+
+    def test_info_artwork_is_added_only_after_owner_and_provider_package_validation(self):
+        self.provider_media = "application/json"
+        self.provider_body = json.dumps({"package": "com.example.app", "title": "Example"}).encode()
+        code, headers, body = self.request(path="/api/info/com.example.app", headers=self.authorized_headers())
+        self.assertEqual(code, 200)
+        info = json.loads(body)
+        self.assertEqual(info["title"], "Example")
+        self.assertEqual(info["icon_url"], PlayArtworkTests.icon)
+        self.assertEqual(info["icon"], PlayArtworkTests.icon)
+        self.assertEqual(self.play_requests, ["com.example.app"])
+        self.assertEqual(self.authorizations, ["Bearer owner-session"])
+        self.assertIsNone(self.provider_requests[0].get_header("Authorization"))
+        self.owner = False
+        self.assertEqual(self.request(path="/api/info/com.example.app", headers=self.authorized_headers())[0], 403)
+        self.assertEqual(self.play_requests, ["com.example.app"])
+
+    def test_wrong_package_or_non_object_provider_metadata_never_triggers_play_lookup(self):
+        self.provider_media = "application/json"
+        for value in [["not a listing"], {"package": "com.other.app"}, {"appId": "com.other.app"}]:
+            self.provider_body = json.dumps(value).encode()
+            self.assertEqual(self.request(path="/api/info/com.example.app", headers=self.authorized_headers())[0], 502)
+        self.assertEqual(self.play_requests, [])
 
     def test_health_contains_no_account_or_provider_data(self):
         code, _, body = self.request(path="/health")

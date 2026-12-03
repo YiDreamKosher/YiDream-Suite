@@ -7,6 +7,9 @@ against Auth and is_platform_owner on every request and never sent upstream.
 import argparse
 import json
 import re
+import threading
+import time
+from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, quote, unquote, urlsplit
@@ -18,8 +21,12 @@ CONSOLE_ORIGINS = frozenset({"https://yidreamkosher.github.io"})
 PROVIDER_URL = "http://127.0.0.1:5001"
 MAX_APK_BYTES = 250 * 1024 * 1024
 MAX_INFO_BYTES = 2 * 1024 * 1024
+MAX_PLAY_HTML_BYTES = 4 * 1024 * 1024
 PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+\Z")
 ARCHITECTURES = {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
+PLAY_ICON = re.compile(r"https://(?:play-lh|lh3)\.googleusercontent\.com/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*(?:=[A-Za-z0-9_-]+)?\Z")
+_icon_cache = {}
+_icon_cache_lock = threading.Lock()
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -34,6 +41,88 @@ urlopen = build_opener(NoRedirect()).open
 class AccessDenied(Exception):
     def __init__(self, status, message):
         self.status, self.message = status, message
+
+
+def valid_play_icon(value):
+    return isinstance(value, str) and len(value) <= 2048 and PLAY_ICON.fullmatch(value) is not None
+
+
+class PlayArtwork(HTMLParser):
+    """Read only public artwork from a listing whose canonical package matches."""
+    def __init__(self, package):
+        super().__init__(convert_charrefs=True)
+        self.package = package
+        self.matches_package = False
+        self.conflicting_package = False
+        self.artwork = {}
+
+    def handle_starttag(self, tag, attrs):
+        attrs = {key.lower(): value for key, value in attrs}
+        identity = None
+        if tag == "link" and "canonical" in (attrs.get("rel") or "").lower().split():
+            identity = attrs.get("href")
+        elif tag == "meta":
+            field = (attrs.get("property") or attrs.get("name") or "").lower()
+            if field == "og:url":
+                identity = attrs.get("content")
+            elif field in ("og:image", "twitter:image") and valid_play_icon(attrs.get("content")):
+                self.artwork.setdefault(field, attrs["content"])
+        if identity is not None:
+            try:
+                parsed = urlsplit(identity)
+                matches = (identity.startswith("https://play.google.com/") and
+                    parsed.netloc == "play.google.com" and parsed.path == "/store/apps/details" and
+                    not parsed.fragment and parse_qs(parsed.query).get("id") == [self.package])
+            except (ValueError, TypeError):
+                matches = False
+            self.matches_package |= matches
+            self.conflicting_package |= not matches
+
+    def icon(self):
+        if not self.matches_package or self.conflicting_package:
+            return None
+        return self.artwork.get("og:image") or self.artwork.get("twitter:image")
+
+
+def read_play_icon(package, opener=urlopen):
+    if not isinstance(package, str) or len(package) > 255 or not PACKAGE.fullmatch(package):
+        return None
+    url = "https://play.google.com/store/apps/details?id=" + quote(package, safe=".") + "&hl=en"
+    request = Request(url, headers={"Accept": "text/html", "User-Agent": "YiDream-App-Artwork/1"})
+    try:
+        # NoRedirect also applies here; a listing may not forward this request elsewhere.
+        with opener(request, timeout=12) as response:
+            size = response.headers.get("Content-Length")
+            if size and (not size.isdecimal() or int(size) > MAX_PLAY_HTML_BYTES):
+                return None
+            if response.headers.get("Content-Type", "").split(";", 1)[0].lower() != "text/html":
+                return None
+            if hasattr(response, "geturl") and response.geturl() != url:
+                return None
+            body = response.read(MAX_PLAY_HTML_BYTES + 1)
+            if not body or len(body) > MAX_PLAY_HTML_BYTES:
+                return None
+        parser = PlayArtwork(package)
+        parser.feed(body.decode("utf-8", errors="replace"))
+        return parser.icon()
+    except (HTTPError, URLError, OSError, ValueError, TypeError):
+        # A missing picture never turns public metadata into a failed APK import.
+        return None
+
+
+def cached_play_icon(package):
+    now = time.monotonic()
+    with _icon_cache_lock:
+        previous = _icon_cache.get(package)
+        if previous and now - previous[0] < (86400 if previous[1] else 300):
+            return previous[1]
+    icon = read_play_icon(package)
+    with _icon_cache_lock:
+        if package not in _icon_cache and len(_icon_cache) >= 128:
+            oldest = min(_icon_cache, key=lambda key: _icon_cache[key][0])
+            del _icon_cache[oldest]
+        _icon_cache[package] = (now, icon)
+    return icon
 
 
 def require_owner(authorization, opener=urlopen):
@@ -92,6 +181,7 @@ class OwnerImportHandler(BaseHTTPRequestHandler):
     server_version = "YiDreamOwnerImport/1"
     owner_authorizer = staticmethod(require_owner)
     provider_opener = staticmethod(urlopen)
+    play_icon_lookup = staticmethod(cached_play_icon)
 
     def log_message(self, format, *args):
         # Request URLs, headers and provider error bodies are never logged.
@@ -165,6 +255,19 @@ class OwnerImportHandler(BaseHTTPRequestHandler):
                     if not total:
                         raise AccessDenied(502, "Le service a renvoyé un fichier vide.")
                     output.seek(0)
+                    if path.startswith("/api/info/"):
+                        info = json.loads(output.read().decode("utf-8"))
+                        if not isinstance(info, dict) or any(
+                            info.get(key) is not None and info[key] != package
+                            for key in ("package", "package_name", "packageName", "appId")
+                        ):
+                            raise AccessDenied(502, "La fiche reçue ne correspond pas à cette application.")
+                        icon = self.play_icon_lookup(package)
+                        info["icon_url"] = icon
+                        info["icon"] = icon  # Compatibility with providers that already expose this name.
+                        if len(json.dumps(info, ensure_ascii=False).encode("utf-8")) > MAX_INFO_BYTES:
+                            raise AccessDenied(502, "La fiche reçue est trop volumineuse.")
+                        return self.json_response(200, info)
                     self.send_response(200)
                     self.cors_headers()
                     self.send_header("Content-Type", media)
