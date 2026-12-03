@@ -1,6 +1,7 @@
 import { deviceCopy } from './device-control-copy.js';
 import { mountDeviceVideoControls, mediaCopy, visibleAppRules, videoClosesApp } from './device-video-controls.js';
 import { mountDeviceClient } from './device-client.js';
+import { mountDeviceAppInventory } from './device-app-inventory.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -178,6 +179,7 @@ export function mountDeviceControls(host, options) {
       <p class="device-section-hint" data-sections-profile-hint hidden>${copy('saveProfileFirst')}</p>
       <p data-sections-status role="status" aria-live="polite"></p>
     </fieldset>
+    <section data-device-app-inventory></section>
     <details class="device-control-section" data-rules-section>
       <summary><span>${copy('rulesSection')}</span><span class="device-section-meta" data-rule-count></span></summary>
       <div class="device-section-content">
@@ -272,6 +274,7 @@ export function mountDeviceControls(host, options) {
   let savedProfile = '';
   let busy = false;
   let policyOperation = 0;
+  let appInventory;
 
   function setError(message) {
     policyError.textContent = message;
@@ -280,6 +283,7 @@ export function mountDeviceControls(host, options) {
 
   function renderPolicy(policy) {
     savedPolicy = policy;
+    appInventory?.setPolicy(policy);
     renderStatus(policy);
     const supportsSettings = typeof policy.app_requests_enabled === 'boolean';
     settings.hidden = !supportsSettings;
@@ -359,6 +363,7 @@ export function mountDeviceControls(host, options) {
   async function runPolicy(operation) {
     if (busy) return;
     busy = true;
+    appInventory?.setBusy(true);
     policyOperation++;
     rules.setAttribute('aria-busy', 'true');
     rules.querySelectorAll('button, input, select').forEach(element => { element.disabled = true; });
@@ -374,6 +379,8 @@ export function mountDeviceControls(host, options) {
       busy = false;
       rules.removeAttribute('aria-busy');
       rules.querySelectorAll('button, input, select').forEach(element => { element.disabled = false; });
+      appInventory?.setBusy(false);
+      if (savedPolicy) appInventory?.setPolicy(savedPolicy);
       siteOption.disabled = !sectionState.webEnabled;
       updateProfileFields();
       updateExpiryField();
@@ -495,6 +502,28 @@ export function mountDeviceControls(host, options) {
     }
   });
   const videoControls = mountDeviceVideoControls(rules.querySelector('[data-video-controls]'), {deviceId:device.id,language,api,runPolicy});
+  appInventory = mountDeviceAppInventory(rules.querySelector('[data-device-app-inventory]'), {
+    deviceId: device.id, language, api,
+    async applyAllow(packageName) {
+      let result;
+      const saved = await runPolicy(async () => {
+        result = await api.setDeviceRule(device.id, 'app', packageName, true);
+        return result;
+      });
+      if (!saved) throw new Error('APP_REACTIVATION_FAILED');
+      return result;
+    },
+    openVideoSettings(packageName) {
+      const section = rules.querySelector('[data-video-controls]');
+      if (section.hidden) return;
+      const details = section.querySelector('details');
+      const videoForm = section.querySelector('form');
+      details.open = true;
+      videoForm.elements.packageId.value = packageName;
+      videoForm.elements.confirm.checked = false;
+      videoForm.elements.packageId.focus();
+    }
+  });
   if (typeof api.loadProfileDefaults === 'function') api.loadProfileDefaults().then(catalog => {
     if (!host.isConnected || !Array.isArray(catalog?.profiles)) return;
     for (const definition of catalog.profiles) {
@@ -506,6 +535,7 @@ export function mountDeviceControls(host, options) {
   status.textContent = copy('wait');
   refresh.click();
   function renderStatus(policy) {
+    appInventory?.setPolicy(policy);
     // A later form error can restore the saved settings; keep its status current too.
     if (savedPolicy && savedPolicy !== policy) savedPolicy = {
       ...savedPolicy, revision: policy.revision, applied_revision: policy.applied_revision,
@@ -519,5 +549,5 @@ export function mountDeviceControls(host, options) {
     isBusy: () => busy, getVersion: () => policyOperation,
     isCurrent: () => host.querySelector('[data-rules]') === rules
   });
-  return { dispose() { policyRefresh.dispose(); clientControls.dispose(); } };
+  return { dispose() { policyRefresh.dispose(); clientControls.dispose(); appInventory.dispose(); } };
 }

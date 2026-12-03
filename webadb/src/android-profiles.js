@@ -1,7 +1,7 @@
 import { parseExtraPackages } from './adb.js';
 import { parsePlayUrl } from '../public/mdm-model.js';
 
-export const PROFILE_VERSION_CODE = 27;
+export const PROFILE_VERSION_CODE = 30;
 export const MAX_PROFILE_PACKAGES = 100;
 
 export const ANDROID_PROFILES = Object.freeze({ mp3: 'MP3', qin: 'Qin' });
@@ -20,8 +20,11 @@ const baseApps = [
   ['Tfilon', 'tfilon.tfilon'],
   ['CalJ', 'net.calj.android'],
   ['Pulsar', 'com.rhmsoft.pulsar'],
-  ['Pixel Player', 'com.pixel.offlineplayer'],
+  ['Pixel Player', 'com.pixel.offlineplayer', 'com.theveloper.pixelplayer'],
+  ['Yuni', 'com.pixelmusickosher.player.debug'],
   ['24Six', 'app.tfs.prod'],
+  ['24Six Music', 'app.tfs.music'],
+  ['Nova Launcher', 'com.teslacoilsw.launcher'],
   ['Zing', 'fm.jewishmusic.application']
 ];
 const qinApps = [
@@ -67,8 +70,8 @@ export function profileApps(profile, catalog = null) {
     ...builtIns.map(([name, packageNames]) => ({
       name, packageName: packageNames[0], packageNames, builtIn: true
     })),
-    ...baseApps.concat(profile === 'qin' ? qinApps : []).map(([name, packageName]) => ({
-      name, packageName, packageNames: [packageName], builtIn: false
+    ...baseApps.concat(profile === 'qin' ? qinApps : []).map(([name, ...packageNames]) => ({
+      name, packageName: packageNames[0], packageNames, builtIn: false
     }))
   ];
 }

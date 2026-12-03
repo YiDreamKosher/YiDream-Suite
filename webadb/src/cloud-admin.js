@@ -193,6 +193,10 @@ export function loadDevicePolicy(id) {
   return deviceRpc('yd_admin_device_policy', { target_device: id });
 }
 
+export function loadDeviceApps(id) {
+  return deviceRpc('yd_admin_device_apps', { target_device: id });
+}
+
 export function loadProfileDefaults() {
   return deviceRpc('yd_profile_defaults', {});
 }

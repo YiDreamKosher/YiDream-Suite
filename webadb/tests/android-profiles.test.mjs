@@ -9,7 +9,7 @@ const mp3Apps = [
   'com.android.calculator2', 'com.google.android.calculator', 'com.android.deskclock', 'com.google.android.deskclock',
   'com.android.calendar', 'com.google.android.calendar', 'com.android.soundrecorder', 'com.google.android.apps.recorder',
   'com.android.notes', 'com.android.notepad', 'com.google.android.keep',
-  'com.jtech.zemer', 'tfilon.tfilon', 'net.calj.android', 'com.rhmsoft.pulsar', 'com.pixel.offlineplayer', 'app.tfs.prod', 'fm.jewishmusic.application'
+  'com.jtech.zemer', 'tfilon.tfilon', 'net.calj.android', 'com.rhmsoft.pulsar', 'com.pixel.offlineplayer', 'com.theveloper.pixelplayer', 'com.pixelmusickosher.player.debug', 'app.tfs.prod', 'app.tfs.music', 'com.teslacoilsw.launcher', 'fm.jewishmusic.application'
 ];
 const requestId = 'a5d058ac-a16f-4e9d-af54-9a7204923695';
 
@@ -18,6 +18,39 @@ test('MP3 and Qin share the base apps, and only Qin adds Waze and Kosher Scan by
   assert.deepEqual(profileAllowList('mp3', null, ''), mp3Apps);
   assert.deepEqual(profileAllowList('qin', null, ''), [...mp3Apps, 'com.waze', 'app.kosherscan.kosher_scan']);
   assert.throws(() => profileAllowList('qin-plus', null, ''), /PROFILE_REQUIRED/);
+});
+
+test('both verified Pixel Player identifiers belong to one inherited app choice', () => {
+  for (const profile of ['mp3','qin']) {
+    const pixels = profileApps(profile).filter(app => app.name === 'Pixel Player');
+    assert.equal(pixels.length, 1);
+    assert.deepEqual(pixels[0].packageNames, ['com.pixel.offlineplayer','com.theveloper.pixelplayer']);
+  }
+});
+
+test('Yuni inherits the exact owner-provided build without guessing another identifier', () => {
+  for (const profile of ['mp3','qin']) {
+    const yuni = profileApps(profile).filter(app => app.name === 'Yuni');
+    assert.equal(yuni.length, 1);
+    assert.deepEqual(yuni[0].packageNames, ['com.pixelmusickosher.player.debug']);
+  }
+});
+
+test('24Six and 24Six Music remain distinct inherited choices with no duplicate production package', () => {
+  for (const profile of ['mp3','qin']) {
+    const apps = profileApps(profile);
+    assert.deepEqual(apps.find(app=>app.name==='24Six').packageNames,['app.tfs.prod']);
+    assert.deepEqual(apps.find(app=>app.name==='24Six Music').packageNames,['app.tfs.music']);
+    assert.equal(apps.flatMap(app=>app.packageNames).filter(name=>name==='app.tfs.prod').length,1);
+  }
+});
+
+test('Nova Launcher is inherited as the exact approved app without authorizing other editions', () => {
+  for (const profile of ['mp3','qin']) {
+    const apps = profileApps(profile);
+    assert.deepEqual(apps.find(app=>app.name==='Nova Launcher').packageNames,['com.teslacoilsw.launcher']);
+    assert.equal(apps.flatMap(app=>app.packageNames).includes('com.teslacoilsw.launcher.prime'),false);
+  }
 });
 
 test('verified firmware packages stay authorized when detection is unavailable, with exact manual variants supported', () => {
