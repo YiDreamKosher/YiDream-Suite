@@ -37,7 +37,7 @@ await cp(resolve(root, 'public'), outdir, { recursive: true });
 await cp(resolve(root, 'assets'), resolve(outdir, 'assets'), { recursive: true });
 
 const pages = [
-  ['index.html', 'src/main.js'],
+  ['configurator.html', 'src/main.js', 'index.html'],
   ['admin.html', 'src/admin-console.js'],
   ['admin/index.html', 'src/admin-console.js']
 ];
@@ -52,11 +52,11 @@ const html = {
   setup(builder) {
     builder.onEnd(async result => {
       if (result.errors.length) return;
-      for (const [page, entry] of pages) {
+      for (const [page, entry, template = page] of pages) {
         const output = Object.entries(result.metafile.outputs).find(([, info]) => info.entryPoint === entry);
         if (!output) throw new Error('Missing entry ' + entry);
         const [script, metadata] = output;
-        let content = await readFile(resolve(root, page), 'utf8');
+        let content = await readFile(resolve(root, template), 'utf8');
         const source = page.includes('/') ? '../' + entry : './' + entry;
         if (!content.includes('src="' + source + '"')) throw new Error('Missing module reference in ' + page);
         content = content.replace('src="' + source + '"', 'src="' + urlFrom(page, script) + '"');
@@ -66,7 +66,7 @@ const html = {
         await mkdir(dirname(resolve(outdir, page)), { recursive: true });
         await writeFile(resolve(outdir, page), content);
       }
-      console.log('Built Suite, admin.html and admin/ with shared modules.');
+      console.log('Built the public homepage, configurator and administrator portal.');
     });
   }
 };

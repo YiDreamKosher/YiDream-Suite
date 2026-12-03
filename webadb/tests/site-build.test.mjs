@@ -47,7 +47,7 @@ test('production build serves all Suite entries, styles, assets and public tools
   });
 
   const entries = new Map();
-  for (const name of ['index.html', 'admin.html', 'admin/index.html']) {
+  for (const name of ['configurator.html', 'admin.html', 'admin/index.html']) {
     const path = join(outdir, name);
     const html = await readFile(path, 'utf8');
     const modules = [...html.matchAll(/<script\b[^>]*>/gi)].map(match => match[0])
@@ -61,7 +61,7 @@ test('production build serves all Suite entries, styles, assets and public tools
 
     const styles = [...html.matchAll(/<link\b[^>]*>/gi)].map(match => match[0])
       .filter(tag => attribute(tag, 'rel') === 'stylesheet');
-    if (name !== 'index.html') assert.ok(styles.length, `${name} must load the administration styles`);
+    if (name !== 'configurator.html') assert.ok(styles.length, `${name} must load the administration styles`);
     for (const tag of styles) {
       assert.ok((await stat(localFile(outdir, path, attribute(tag, 'href')))).isFile(), `${name} stylesheet must exist`);
     }
@@ -76,7 +76,7 @@ test('production build serves all Suite entries, styles, assets and public tools
     'Both administrator URLs must share the same bundled entry');
   assert.match(entries.get('admin/index.html').moduleReference, /^\.\.\/assets\//,
     'The short administrator route must resolve assets from its parent');
-  assert.notEqual(entries.get('index.html').modulePath, entries.get('admin.html').modulePath,
+  assert.notEqual(entries.get('configurator.html').modulePath, entries.get('admin.html').modulePath,
     'The legacy configurator and administrator console have separate entry points');
 
   for (const source of await filesIn(join(root, 'public'))) {
@@ -96,7 +96,11 @@ test('production build serves all Suite entries, styles, assets and public tools
   assert.equal(createHash('sha256').update(await readFile(join(outdir,'assets/icons/yidream-android.png'))).digest('hex'),
     'd3c3afe105e9200dbc1aa61b5a4a2fa854d6ab9d543253d6db186da11372f636',
     'The Android dock tile must reuse the authentic blue Android launcher artwork unchanged');
-  const suiteHtml=await readFile(join(outdir,'index.html'),'utf8');
+  const homepage = await readFile(join(outdir, 'index.html'), 'utf8');
+  assert.doesNotMatch(homepage, /<script\b|http-equiv\s*=\s*["']refresh/i, 'The public homepage must work without authentication or redirects');
+  assert.match(homepage, /href="\.\/privacy\.html"/);
+  assert.match(homepage, /href="\.\/admin\/\?login=1"/);
+  const suiteHtml=await readFile(join(outdir,'configurator.html'),'utf8');
   assert.match(suiteHtml,/class="tile android"><img src="assets\/icons\/yidream-android\.png"/);
   for(const name of ['admin.html','admin/index.html','mdm-admin.html']){
     const path=join(outdir,name),content=await readFile(path,'utf8');
