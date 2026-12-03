@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="YiDream Suite permet aux administrateurs de configurer et de gérer les appareils Android équipés de YiDream.">
+  <meta name="theme-color" content="#f7f8fc">
+  <link rel="canonical" href="https://yidreamkosher.github.io/YiDream-Suite/">
+  <link rel="icon" type="image/png" href="./assets/icons/yidream-admin.png">
+  <title>YiDream Suite · Gestion des appareils Android</title>
+  <style>
+    :root{font:16px/1.6 system-ui,sans-serif;color:#142442;background:#f7f8fc;--muted:#54647f;--accent:#6345c2;--line:#dfe4ef}
+    *{box-sizing:border-box}
+    body{margin:0}
+    .wrap{width:min(68rem, calc(100% - 2.5rem));margin-inline:auto}
+    a{color:var(--accent);text-underline-offset:.2em}
+    a:focus-visible{outline:3px solid #8969ed;outline-offset:4px}
+    header,.footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding-block:1.25rem}
+    .brand{display:inline-flex;align-items:center;gap:.65rem;color:inherit;font-size:1.125rem;font-weight:750}
+    .brand img{border-radius:10px}
+    .hero{padding:clamp(1.5rem,6vw,4rem);border:1px solid #e5dcfa;border-radius:1.5rem;background:linear-gradient(135deg,#fff 25%,#eee8ff)}
+    h1,h2,h3{line-height:1.16;margin:0;letter-spacing:-.025em}
+    h1{font-size:clamp(2.25rem,6vw,3.75rem);max-width:17ch}
+    h2{font-size:1.5rem}
+    h3{font-size:1.1rem}
+    p{margin:.75rem 0 0;color:var(--muted)}
+    .hero p{font-size:1.125rem;max-width:58ch}
+    .actions{display:flex;align-items:center;gap:1rem 1.25rem;flex-wrap:wrap;margin-top:1.5rem}
+    .button{display:inline-block;border-radius:.75rem;padding:.65rem 1.1rem;background:var(--accent);color:white;font-weight:650;text-decoration:none}
+    .button:hover{background:#4c32a7}
+    .services{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin-block:1rem}
+    .services article,.account{background:#fff;border:1px solid var(--line);border-radius:1rem;padding:1.35rem}
+    .account{margin-top:1.5rem}
+    .account p{max-width:78ch}
+    .footer{margin-top:1.5rem;border-top:1px solid var(--line);color:var(--muted);font-size:.9rem}
+    .footer nav{display:flex;gap:.75rem 1.25rem;flex-wrap:wrap}
+    @media(max-width:720px){.services{grid-template-columns:1fr;gap:.7rem}}
+  </style>
+</head>
+<body>
+  <header class="wrap">
+    <div class="brand"><img src="./assets/icons/yidream-admin.png" width="40" height="40" alt="">YiDream Suite</div>
+    <a href="./privacy.html">Confidentialité</a>
+  </header>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="title">
+      <h1 id="title">Gérez vos appareils Android avec YiDream.</h1>
+      <p>YiDream Suite est le portail d’administration de l’application Android YiDream. Configurez les appareils de vos clients et gérez leurs règles d’accès aux sites et applications.</p>
+      <div class="actions">
+        <a class="button" href="./admin/?login=1">Se connecter</a>
+        <a href="./admin/?apply=1">Devenir administrateur</a>
+      </div>
+    </section>
+    <section class="services" aria-label="Fonctionnalités">
+      <article>
+        <h3>Configurer un appareil</h3>
+        <p>Installez YiDream par USB avec un navigateur compatible, choisissez le profil adapté et associez l’appareil à un compte client.</p>
+      </article>
+      <article>
+        <h3>Gérer les accès</h3>
+        <p>Gérez les applications disponibles et traitez les demandes de sites ou d’applications pour les appareils associés.</p>
+      </article>
+      <article>
+        <h3>Suivre votre parc</h3>
+        <p>Retrouvez vos clients, les appareils qui leur sont associés et l’état de synchronisation de leurs règles.</p>
+      </article>
+    </section>
+    <section class="account" aria-labelledby="google">
+      <h2 id="google">Connexion et données Google</h2>
+      <p>Si vous choisissez de vous connecter avec Google, YiDream Suite utilise votre adresse e-mail et les informations de profil partagées par Google pour identifier votre compte, associer votre candidature et vérifier vos droits. Un administrateur doit être approuvé avant de pouvoir gérer des appareils.</p>
+      <p><a href="./privacy.html">Lire la politique de confidentialité de YiDream Suite</a></p>
+    </section>
+  </main>
+  <footer class="wrap footer">
+    <span>YiDream Suite</span>
+    <nav aria-label="Liens utiles">
+      <a href="https://yidreamkosher.github.io/YiDream/">Application Android</a>
+      <a href="mailto:yiddishdream@gmail.com">Assistance</a>
+    </nav>
+  </footer>
+</body>
+</html>
