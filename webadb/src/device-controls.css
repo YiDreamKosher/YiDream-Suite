@@ -57,6 +57,10 @@
   background: var(--soft, #f8f6ff);
 }
 
+.setup-profile-choice:has([value="open"]) {
+  grid-column: 1 / -1;
+}
+
 #androidWorkspace .setup-profile-choice input {
   width: auto;
   min-height: 0;
