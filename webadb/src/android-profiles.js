@@ -2,6 +2,7 @@ import { parseExtraPackages } from './adb.js';
 import { parsePlayUrl } from '../public/mdm-model.js';
 
 export const PROFILE_VERSION_CODE = 32;
+export const OPEN_PROFILE_VERSION_CODE = 33;
 export const MAX_PROFILE_PACKAGES = 100;
 
 export const ANDROID_PROFILES = Object.freeze({ mp3: 'MP3', qin: 'Qin' });

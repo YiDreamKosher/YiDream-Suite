@@ -158,6 +158,7 @@ export function mountDeviceControls(host, options) {
     <form class="device-manager-settings" data-device-settings hidden>
       <label class="device-profile-field">${copy('deviceProfile')}<select name="profile">
         <option value="">${copy('unclassified')}</option><option value="mp3">MP3</option><option value="qin">Qin</option>
+        <option value="open" data-open-profile-option disabled hidden>${copy('openProfileName')}</option>
       </select></label>
       <fieldset>
         <legend>${copy('requestPermissions')}</legend>
@@ -289,6 +290,8 @@ export function mountDeviceControls(host, options) {
     settings.hidden = !supportsSettings;
     if (bulk) bulk.hidden = !supportsSettings;
     savedProfile = policy.device_profile || '';
+    const openOption = settings.elements.profile.querySelector('[data-open-profile-option]');
+    if (openOption) openOption.hidden = openOption.disabled = savedProfile !== 'open';
     settings.elements.profile.value = savedProfile;
     settings.elements.appRequests.checked = policy.app_requests_enabled === true;
     settings.elements.siteRequests.checked = policy.site_requests_enabled === true;
@@ -438,6 +441,7 @@ export function mountDeviceControls(host, options) {
     event.preventDefault();
     const { profile, appRequests, siteRequests } = settings.elements;
     settingsStatus.textContent = '';
+    if (profile.value === 'open' && savedProfile !== 'open') return;
     if (await runPolicy(() => api.saveDeviceControls(device.id, profile.value || null,
       appRequests.checked, siteRequests.checked))) settingsStatus.textContent = copy('settingsSaved');
   };
@@ -527,7 +531,8 @@ export function mountDeviceControls(host, options) {
   if (typeof api.loadProfileDefaults === 'function') api.loadProfileDefaults().then(catalog => {
     if (!host.isConnected || !Array.isArray(catalog?.profiles)) return;
     for (const definition of catalog.profiles) {
-      const option = settings.elements.profile.querySelector(`option[value="${definition.profile === 'mp3' ? 'mp3' : 'qin'}"]`);
+      if (definition.profile !== 'mp3' && definition.profile !== 'qin') continue;
+      const option = settings.elements.profile.querySelector(`option[value="${definition.profile}"]`);
       if (option) option.textContent = definition.display_name;
     }
   }).catch(() => {});

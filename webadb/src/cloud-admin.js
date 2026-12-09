@@ -230,6 +230,14 @@ export function saveUsbAppProfile(id, profile, allowedPackages, managedPackages)
   });
 }
 
+export function supportsOpenProfile() {
+  return deviceRpc('yd_open_profile_supported', {});
+}
+
+export function saveUsbOpenProfile(id) {
+  return deviceRpc('yd_admin_set_usb_open_profile', { target_device: id });
+}
+
 export function saveDeviceControls(id, profile, appRequests, siteRequests) {
   return deviceRpc('yd_admin_set_device_controls', {
     target_device: id, profile, app_requests_enabled: appRequests, site_requests_enabled: siteRequests

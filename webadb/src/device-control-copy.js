@@ -1,6 +1,31 @@
 const locales = ['en', 'fr', 'he', 'yi'];
 
 const copy = {
+  openProfileName: ['Open', 'Tout ouvert', 'פתוח', 'אַלץ אָפֿן'],
+  openProfile: [
+    'Installed apps and websites are allowed by default. Device management and installation safeguards apply.',
+    'Les applications installées et les sites sont autorisés par défaut. La gestion de l’appareil et les protections d’installation restent actives.',
+    'אפליקציות מותקנות ואתרים מותרים כברירת מחדל. ניהול המכשיר וההגנות על ההתקנה נשארים פעילים.',
+    'אינסטאַלירטע אַפּס און וועבזײַטן זענען דערלויבט פֿון פֿאָרויס. די פאַרוואַלטונג און אינסטאַלאַציע־שוץ בלײַבן אַקטיוו.'
+  ],
+  openProfileUnavailable: [
+    'The Open profile is currently unavailable. Refresh the profile list and try again.',
+    'Le profil Tout ouvert est indisponible. Actualisez la liste des profils puis réessayez.',
+    'הפרופיל פתוח אינו זמין כעת. רעננו את רשימת הפרופילים ונסו שוב.',
+    'דער פּראָפֿיל אַלץ אָפֿן איז ניט בנימצא. באַנײַט די ליסטע פֿון פּראָפֿילן און פּרוּווט ווידער.'
+  ],
+  openProfileVersionUnconfirmed: [
+    'The verified YiDream version could not be confirmed on the phone.',
+    'La version vérifiée de YiDream n’a pas pu être confirmée sur le téléphone.',
+    'לא ניתן היה לאמת את גרסת YiDream בטלפון.',
+    'מע האָט ניט געקענט באַשטעטיקן די באַשטעטיקטע ווערסיע פֿון YiDream אויפֿן טעלעפֿאָן.'
+  ],
+  openProfileUpdateRequired: [
+    'Published YiDream 6.7.5 or later is required for the Open profile.',
+    'Le profil Tout ouvert nécessite une version publiée de YiDream 6.7.5 ou ultérieure.',
+    'הפרופיל פתוח דורש גרסה מפורסמת של YiDream 6.7.5 או חדשה יותר.',
+    'דער פּראָפֿיל אַלץ אָפֿן דאַרף אַ פּובליקירטע YiDream 6.7.5 אָדער נײַער.'
+  ],
   sectionsVersion: ['Requires YiDream 6.5 or later on the phone.', 'Nécessite YiDream 6.5 ou une version ultérieure sur le téléphone.', 'נדרשת YiDream 6.5 או גרסה חדשה יותר בטלפון.', 'דאַרף YiDream 6.5 אָדער נײַער אויפֿן טעלעפֿאָן.'],
   visibleSections: ['Visible sections in the app', 'Sections visibles dans l’app', 'אזורים גלויים באפליקציה', 'זעעוודיקע טיילן אין דער אַפּ'],
   webSection: ['Websites', 'Sites web', 'אתרים', 'וועבזײַטן'],

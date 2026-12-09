@@ -51,7 +51,7 @@ export function phoneProfileConfiguration(profile, installed, extraText, materia
     ...phoneConfiguration([], '', material),
     app_profile: profile,
     profile_request_id: requestId,
-    allowed_packages: profileAllowList(profile, installed, extraText, selected, catalog),
+    allowed_packages: profile === 'open' ? [] : profileAllowList(profile, installed, extraText, selected, catalog),
     ...(definition ? { profile_revision: definition.effective_revision, selected_utility_families: selectedUtilityFamilies,
       managed_packages: [...new Set(catalog.profiles.flatMap(item => item.entries.flatMap(entry => entry.packages)))] } : {})
   };
