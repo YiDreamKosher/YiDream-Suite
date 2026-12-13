@@ -189,6 +189,10 @@ export function issueDeviceActivation(id, email, phone) {
   });
 }
 
+export function setManagedChrome(id, enabled, mode) {
+  return deviceRpc('yd_set_managed_chrome', { target_device: id, enabled, mode });
+}
+
 export function loadDevicePolicy(id) {
   return deviceRpc('yd_admin_device_policy', { target_device: id });
 }

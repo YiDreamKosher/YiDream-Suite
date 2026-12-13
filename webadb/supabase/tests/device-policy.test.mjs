@@ -1,3 +1,4 @@
+import { testManagedChrome } from './managed-web-chrome.test.mjs';
 import { PGlite } from '@electric-sql/pglite';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -1391,6 +1392,8 @@ await testCatalogIcons({db, loadMigration, act, scalar, owner, adminA, adminB, c
 
 await testOpenUsbProfile({ db, loadMigration, act, scalar, owner, adminA, adminB, customer, deviceB,
   register, createAccount, assignAccount, redeem, phonePolicyV2 });
+
+await testManagedChrome({ db, loadMigration, act, scalar, owner, adminA, adminB, register, createAccount, assignAccount, redeem, adminPolicy, phonePolicyV2, reportV2 });
 
 await db.close();
 console.log('Device rules: USB identity, account and shop isolation, activation, policy delivery, and permanent and timed requests passed.');
