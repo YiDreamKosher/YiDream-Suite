@@ -2,6 +2,9 @@ import { mountApplicationForm, applicationReviewMarkup } from './application-for
 import './application-form.css';
 import * as cloud from './cloud-admin.js';
 import { renderAndroidWizard, disposeAndroidWizard, disconnectAndroidWorkspace, knownAppPackages } from './ui-android.js';
+import { mountWebsiteSettings } from './website-settings.js';
+import { websiteText } from './website-settings-copy.js';
+import './website-settings.css';
 import { mountDeviceControls } from './device-controls.js';
 import { mountDeviceEnrollment } from './device-enrollment.js';
 import { filterDeviceList } from './device-list.js';
@@ -89,6 +92,24 @@ const withTimeout=(promise,label='connexion',ms=15000)=>Promise.race([promise,ne
 document.addEventListener('click',e=>{if(e.target.closest('.account-box'))return;const m=$('#accountMenu'),b=$('#accountToggle');if(m)m.classList.add('hidden');if(b)b.setAttribute('aria-expanded','false')});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('#accountMenu'),b=$('#accountToggle');if(m)m.classList.add('hidden');if(b)b.setAttribute('aria-expanded','false')}}); let state={session:null,data:null,page:'dashboard',deviceQuery:'',deviceReadiness:'',deviceClient:'',clientQuery:'',tab:'Tous',platformLabel:'',platformMenus:{},platformRole:null,ownerPage:'dashboard',ownerData:null,androidSection:'Connect',selectedDeviceId:null}; const names={dashboard:'Accueil',devices:'Appareils',clients:'Clients',activity:'Journal','mdm-catalog':MDM_TITLES.catalog,'mdm-requests':MDM_TITLES.requests,'mdm-pair':MDM_TITLES.pair};
 // Integrated MDM views keep the Classic shell, account controls and existing management pages.
+const webHash = '#web-sites';
+const webLoginReturn = 'yd-web-return/' + location.pathname;
+let webPhoneId = null;
+const webTitle = () => websiteText(adminLanguage, 'title');
+if (location.hash === webHash) state.page = state.ownerPage = 'web-sites';
+function openWebSettings(deviceId = null, updateHash = true) {
+  webPhoneId = deviceId;
+  state.page = state.ownerPage = 'web-sites';
+  state.platformLabel = '';
+  if (updateHash && location.hash !== webHash) history.pushState(null, '', location.pathname + location.search + webHash);
+  if (state.platformRole === 'owner' && state.ownerData) renderOwnerPortal();
+  else if (state.data) render();
+  window.scrollTo({ top: 0 });
+}
+function bindWebSettings(host, data) {
+  mountWebsiteSettings(host, { devices: data.devices, clients: data.clients, initialDeviceId: webPhoneId,
+    language: adminLanguage, api: cloud, openDevice: openDeviceRecord });
+}
 const initialMdmView=mdmViewFromHash(location.hash);
 if(initialMdmView){state.page=mdmPage(initialMdmView);state.ownerPage=state.page;}
 function mdmFrameMarkup(view){return `<section class="classic-mdm-view" data-mdm-view="${view}"><iframe id="classicMdmFrame" class="classic-mdm-frame" title="${esc(MDM_TITLES[view])} YiDream" src="${esc(mdmFrameSource(view,adminLanguage))}"></iframe></section>`;}
@@ -99,10 +120,12 @@ function navigateMdm(view,{updateHash=true}={}){
  if(state.platformRole==='owner'&&state.ownerData)renderOwnerPortal();else if(state.data)render();
  window.scrollTo({top:0});
 }
-function clearMdmHash(){if(mdmViewFromHash(location.hash))history.replaceState(null,'',location.pathname+location.search);}
-function bindMdmNavigation(){document.querySelectorAll('button[data-mdm-view]').forEach(b=>b.onclick=()=>navigateMdm(b.dataset.mdmView));}
+function clearMdmHash(){if(location.hash===webHash||mdmViewFromHash(location.hash))history.replaceState(null,'',location.pathname+location.search);}
+function bindMdmNavigation(){
+ document.querySelectorAll('[data-web-settings]').forEach(button => { button.onclick = () => openWebSettings(button.dataset.webSettings || null); });
+ document.querySelectorAll('button[data-mdm-view]').forEach(b=>b.onclick=()=>navigateMdm(b.dataset.mdmView));}
 
-window.addEventListener('hashchange',()=>{const view=mdmViewFromHash(location.hash);if(view||!location.hash)navigateMdm(view||'home',{updateHash:false});});
+window.addEventListener('hashchange',()=>{if(location.hash===webHash){openWebSettings(null,false);return}const view=mdmViewFromHash(location.hash);if(view||!location.hash)navigateMdm(view||'home',{updateHash:false});});
 window.addEventListener('message',event=>{
  const frame=$('#classicMdmFrame'),message=trustedMdmMessage(event,frame,location.origin);if(!message)return;
  if(message.type==='resize')frame.style.height=message.height+'px';else if(message.type==='focus')frame.scrollIntoView({block:'start'});else navigateMdm(message.view);
@@ -179,6 +202,7 @@ function navigationIcon(name) {
  const paths = {
    home: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
    device: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10 18h4"/>',
+   web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c4 4 4 14 0 18-4-4-4-14 0-18Z"/>',
    requests: '<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-3 2V11.5A8.5 8.5 0 0 1 9.5 3h3a8.5 8.5 0 0 1 8.5 8.5Z"/><path d="M6 9h10M6 13h7"/>',
    apps: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
    clients: '<circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M17 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 4v2"/>',
@@ -197,6 +221,7 @@ function appNavigation() {
  return `<nav id="suiteNavigation" class="suite-main-nav" aria-label="Navigation principale">
    ${item('dashboard', 'Accueil', 'home')}
    ${item('devices', 'Appareils', 'device')}
+   <button type="button" data-web-settings ${page === 'web-sites' ? 'aria-current="page" class="active"' : ''}>${navigationIcon('web')}${webTitle()}</button>
    <button type="button" data-mdm-view="requests" ${page === 'mdm-requests' ? 'aria-current="page"' : ''}>${navigationIcon('requests')}Demandes d’accès</button>
    <button type="button" data-mdm-view="catalog" ${page === 'mdm-catalog' ? 'aria-current="page"' : ''}>${navigationIcon('apps')}Applications</button>
    ${item('clients', 'Clients', 'clients')}
@@ -286,7 +311,11 @@ function authScreen(mode='login',error=''){
  $('#authBack').onclick=publicPortal;
  $('#swap').onclick=()=>authScreen(register?'login':'register');
  $('#consent').onchange=()=>{const ok=$('#consent').checked;$('#submit').disabled=!ok;$('#google').disabled=!ok};
- $('#google').onclick=async()=>{const b=$('#google');b.disabled=true;b.textContent='Redirection vers Google…';try{await cloud.signInGoogle()}catch(e){authScreen(mode,errorText(e))}};
+ $('#google').onclick=async()=>{const b=$('#google');b.disabled=true;b.textContent='Redirection vers Google…';try{
+   if(location.hash===webHash)sessionStorage.setItem(webLoginReturn, String(Date.now()));
+   else sessionStorage.removeItem(webLoginReturn);
+   await cloud.signInGoogle()
+  }catch(e){sessionStorage.removeItem(webLoginReturn);authScreen(mode,errorText(e))}};
  $('#submit').onclick=async()=>{
   const email=$('#email').value.trim(),password=$('#password').value;
   if(!$('#consent').checked){message('Veuillez confirmer la notice avant de continuer.');return}
@@ -324,7 +353,7 @@ function pendingScreen(application){
 function shell(){
  const d=state.data;
  const initials=(d.profile.shop_name||'Y').trim().slice(0,2).toLocaleUpperCase('fr-FR');
- app.innerHTML=`<div class="shell"><a class="suite-skip" href="#content">Aller au contenu</a><aside class="side"><button type="button" class="suite-menu-toggle" data-toggle-navigation aria-expanded="false" aria-controls="suiteNavigation">Menu</button><div class="brand"><img src="${adminLogoUrl}" alt="Logo YiDream Admin">YiDream <span class="suite-word">Suite</span></div><div class="workspace">Espace de gestion</div>${appNavigation()}<details class="suite-secondary" ${state.page==='activity'?'open':''}><summary>Historique</summary><nav class="nav"><button data-page="activity">Journal d’activité</button></nav></details><div class="side-bottom"><div class="account-box"><button id="accountToggle" class="account-trigger" aria-expanded="false" aria-controls="accountMenu"><span class="avatar">${esc(initials)}</span><span class="account-copy"><b>${esc(d.profile.shop_name)}</b><small>${esc(state.session.user.email)}</small></span><span class="account-caret">⌃</span></button><div id="accountMenu" class="account-menu hidden"><div class="account-menu-head"><small>COMPTE REVENDEUR</small><b>${esc(d.profile.shop_name)}</b><span>${esc(state.session.user.email)}</span></div><div class="account-menu-rule"></div><button id="accountSettings" class="logout-button" style="border-color:var(--line);background:#fff;color:var(--ink);margin-bottom:7px">Paramètres du compte</button><button id="logout" class="logout-button">Se déconnecter</button></div></div></div></aside><main class="main"><header class="topbar"><span class="crumb">YiDream Suite / <b id="crumb">${state.platformLabel||names[state.page]}</b></span><div class="top-actions"><span class="role">ESPACE ADMINISTRATEUR</span><span class="hebrew-decor" dir="rtl" lang="he" aria-hidden="true">בס״ד</span></div></header><section class="content" id="content"></section></main></div>`;
+ app.innerHTML=`<div class="shell"><a class="suite-skip" href="#content">Aller au contenu</a><aside class="side"><button type="button" class="suite-menu-toggle" data-toggle-navigation aria-expanded="false" aria-controls="suiteNavigation">Menu</button><div class="brand"><img src="${adminLogoUrl}" alt="Logo YiDream Admin">YiDream <span class="suite-word">Suite</span></div><div class="workspace">Espace de gestion</div>${appNavigation()}<details class="suite-secondary" ${state.page==='activity'?'open':''}><summary>Historique</summary><nav class="nav"><button data-page="activity">Journal d’activité</button></nav></details><div class="side-bottom"><div class="account-box"><button id="accountToggle" class="account-trigger" aria-expanded="false" aria-controls="accountMenu"><span class="avatar">${esc(initials)}</span><span class="account-copy"><b>${esc(d.profile.shop_name)}</b><small>${esc(state.session.user.email)}</small></span><span class="account-caret">⌃</span></button><div id="accountMenu" class="account-menu hidden"><div class="account-menu-head"><small>COMPTE REVENDEUR</small><b>${esc(d.profile.shop_name)}</b><span>${esc(state.session.user.email)}</span></div><div class="account-menu-rule"></div><button id="accountSettings" class="logout-button" style="border-color:var(--line);background:#fff;color:var(--ink);margin-bottom:7px">Paramètres du compte</button><button id="logout" class="logout-button">Se déconnecter</button></div></div></div></aside><main class="main"><header class="topbar"><span class="crumb">YiDream Suite / <b id="crumb">${(state.page==='web-sites'?webTitle():state.platformLabel||names[state.page])}</b></span><div class="top-actions"><span class="role">ESPACE ADMINISTRATEUR</span><span class="hebrew-decor" dir="rtl" lang="he" aria-hidden="true">בס״ד</span></div></header><section class="content" id="content"></section></main></div>`;
  document.querySelectorAll('[data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===state.page&&!state.platformLabel);b.onclick=()=>{if(b.dataset.page==='dashboard'){navigateMdm('home');return}clearMdmHash();state.page=b.dataset.page;state.platformLabel='';state.selectedDeviceId=null;resetDeviceListFilters();render()}});
  $('#accountToggle').onclick=()=>{const b=$('#accountToggle'),m=$('#accountMenu'),open=m.classList.contains('hidden');m.classList.toggle('hidden',!open);b.setAttribute('aria-expanded',String(open))};
  $('#accountSettings').onclick=()=>{const p=state.data.profile;const overlay=document.createElement('div');overlay.id='accountSettingsDialog';overlay.style='position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:18px;background:#10244866';overlay.innerHTML='<section style="width:min(460px,100%);padding:24px;border:1px solid var(--line);border-radius:18px;background:#fff;box-shadow:0 20px 60px #10244830"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><h2 style="margin:0;font-size:20px">Paramètres du compte</h2><button type="button" id="settingsClose" class="button" aria-label="Fermer">×</button></div><p style="color:var(--muted);margin:8px 0 18px">Modifiez les informations de votre compte revendeur.</p><div class="field"><label for="settingsShop">Nom de la boutique ou organisation</label><input id="settingsShop" value="'+esc(p.shop_name)+'"></div><div class="field" style="margin-top:14px"><label for="settingsEmail">Adresse e-mail</label><input id="settingsEmail" value="'+esc(state.session.user.email)+'" disabled></div><div class="field" style="margin-top:14px"><label for="settingsLanguage">Langue de l’espace administrateur</label><select id="settingsLanguage"><option value="fr">Français</option><option value="en">English</option><option value="he">עברית</option><option value="yi">ייִדיש</option></select></div><div class="actions" style="justify-content:flex-end;margin-top:20px"><button type="button" id="settingsCancel" class="button">Annuler</button><button type="button" id="settingsSave" class="button primary">Enregistrer</button></div><p id="settingsError" class="msg"></p></section>';document.body.append(overlay);translateAdminText(overlay);const language=overlay.querySelector('#settingsLanguage');language.value=adminLanguage;const close=()=>overlay.remove();overlay.querySelector('#settingsClose').onclick=close;overlay.querySelector('#settingsCancel').onclick=close;overlay.onclick=e=>{if(e.target===overlay)close()};overlay.querySelector('#settingsSave').onclick=async()=>{const name=overlay.querySelector('#settingsShop').value.trim();if(!name){overlay.querySelector('#settingsError').textContent='Saisissez un nom pour la boutique.';return}try{if(name!==p.shop_name){await cloud.updateShopName(name);state.data.profile.shop_name=name}localStorage.setItem('yidream-admin-language',language.value);location.reload()}catch(e){overlay.querySelector('#settingsError').textContent=errorText(e)}}};
@@ -350,6 +379,8 @@ function renderOwnerPortal(){
  let body='';
  if(mdmView&&mdmView!=='home'){
   body=mdmFrameMarkup(mdmView);
+ }else if(state.ownerPage==='web-sites'){
+  body='<div data-owner-web-settings></div>';
  }else if(state.ownerPage==='yzmdm'){
   body='<section class="panel" id="yzMdmStats"><div class="empty">Chargement des statistiques YZ MDM…</div></section>';
  }else if(state.ownerPage==='maintenance'){
@@ -372,11 +403,12 @@ function renderOwnerPortal(){
   body=ownerDeviceList(d);
  }
  if(mdmView==='home')body=dashboardMarkup(d)+`<section class="suite-owner-summary"><span>Gestion propriétaire</span><div><button class="link" data-owner-page="applications">${d.applications.filter(x=>x.status==='pending').length} <span>candidatures en attente</span></button><button class="link" data-owner-page="admins">Gérer les administrateurs</button></div></section>`;
- const ownerHeading = mdmView || state.ownerPage === 'android' || state.ownerPage === 'devices' && state.selectedDeviceId
+ const ownerHeading = mdmView || state.ownerPage === 'web-sites' || state.ownerPage === 'android' || state.ownerPage === 'devices' && state.selectedDeviceId
   ? '' : state.ownerPage === 'devices' ? deviceListHeading()
   : head(tabs.find(x=>x[0]===state.ownerPage)?.[1]||'Administration','');
- app.innerHTML=`<div class="shell"><a class="suite-skip" href="#content">Aller au contenu</a><aside class="side"><button type="button" class="suite-menu-toggle" data-toggle-navigation aria-expanded="false" aria-controls="suiteNavigation">Menu</button><div class="brand"><img src="${adminLogoUrl}" alt="Logo YiDream Admin">YiDream <span class="suite-word">Suite</span></div><div class="workspace">Console propriétaire</div>${appNavigation()}${ownerManagement}<div class="side-bottom"><details class="suite-owner-account"><summary><span class="avatar">Y</span><span class="account-copy"><b>${esc(state.session?.user?.email||'Propriétaire')}</b><small>Compte propriétaire</small></span><span aria-hidden="true">⌃</span></summary><div class="suite-owner-menu"><label>Langue de l’espace<select id="ownerLanguage"><option value="fr">Français</option><option value="en">English</option><option value="he">עברית</option><option value="yi">ייִדיש</option></select></label><button id="ownerLogout" class="logout-button">Se déconnecter</button></div></details></div></aside><main class="main"><header class="topbar"><span class="crumb">YiDream Suite / <b>${mdmView?MDM_TITLES[mdmView]:state.ownerPage==='android'?'Configurer un téléphone':tabs.find(x=>x[0]===state.ownerPage)?.[1]||'Administration'}</b></span><div class="top-actions"><span class="role">PROPRIÉTAIRE</span><span class="hebrew-decor" dir="rtl" lang="he" aria-hidden="true">בס״ד</span></div></header><section id="content" class="content owner-content ${mdmView==='home'?'owner-content-home':''}">${ownerHeading}${body}</section></main></div>`;
+ app.innerHTML=`<div class="shell"><a class="suite-skip" href="#content">Aller au contenu</a><aside class="side"><button type="button" class="suite-menu-toggle" data-toggle-navigation aria-expanded="false" aria-controls="suiteNavigation">Menu</button><div class="brand"><img src="${adminLogoUrl}" alt="Logo YiDream Admin">YiDream <span class="suite-word">Suite</span></div><div class="workspace">Console propriétaire</div>${appNavigation()}${ownerManagement}<div class="side-bottom"><details class="suite-owner-account"><summary><span class="avatar">Y</span><span class="account-copy"><b>${esc(state.session?.user?.email||'Propriétaire')}</b><small>Compte propriétaire</small></span><span aria-hidden="true">⌃</span></summary><div class="suite-owner-menu"><label>Langue de l’espace<select id="ownerLanguage"><option value="fr">Français</option><option value="en">English</option><option value="he">עברית</option><option value="yi">ייִדיש</option></select></label><button id="ownerLogout" class="logout-button">Se déconnecter</button></div></details></div></aside><main class="main"><header class="topbar"><span class="crumb">YiDream Suite / <b>${mdmView?MDM_TITLES[mdmView]:state.ownerPage==='web-sites'?webTitle():state.ownerPage==='android'?'Configurer un téléphone':tabs.find(x=>x[0]===state.ownerPage)?.[1]||'Administration'}</b></span><div class="top-actions"><span class="role">PROPRIÉTAIRE</span><span class="hebrew-decor" dir="rtl" lang="he" aria-hidden="true">בס״ד</span></div></header><section id="content" class="content owner-content ${mdmView==='home'?'owner-content-home':''}">${ownerHeading}${body}</section></main></div>`;
  document.querySelectorAll('[data-owner-page]').forEach(b=>b.onclick=()=>{if(b.dataset.ownerPage==='dashboard'){navigateMdm('home');return}clearMdmHash();state.ownerPage=b.dataset.ownerPage;state.selectedDeviceId=null;resetDeviceListFilters();renderOwnerPortal()});document.querySelectorAll('[data-open-android]').forEach(b=>b.onclick=openAndroidConfigurator);if(state.ownerPage==='android')mountAndroidWorkspace($('#ownerAndroidWorkspace'));
+ if(state.ownerPage==='web-sites')bindWebSettings($('[data-owner-web-settings]'), d);
  if(state.ownerPage==='maintenance'){
   hideMaintenanceCode=mountMaintenanceCode($('#ownerMaintenanceCode'),adminLanguage,cloud.getAndroidMaintenanceCode);
  }
@@ -509,6 +541,7 @@ function render(){
  if(state.page!=='android')disposeAndroidWizard();
  shell();const c=$('#content'),d=state.data;
  const mdmView=mdmViewForPage(state.page);if(mdmView&&mdmView!=='home'){c.innerHTML=mdmFrameMarkup(mdmView);return}
+ if(state.page==='web-sites'){bindWebSettings(c,d);return}
  if(state.page==='android'){c.innerHTML='<div id="androidHost"></div>';mountAndroidWorkspace($('#androidHost'));return}
  if(state.page==='dashboard'){
   c.innerHTML=dashboardMarkup(d);
@@ -666,6 +699,7 @@ function renderDeviceDetails(device) {
    ${!ready ? `<div class="suite-next-step"><div><b>${isAndroid ? 'Préparer ce téléphone' : 'Préparation de l’appareil'}</b>
      <p>${owner && isAndroid ? copy('approvalHint') : copy('awaiting')}</p></div>
      ${owner && isAndroid ? `<button type="button" class="button primary" data-approve-record>${copy('approval')}</button>` : ''}</div>` : ''}
+   ${isAndroid && ready ? `<button type="button" class="button" data-device-web-settings>${webTitle()}</button>` : ''}
    <div data-device-controls></div>
    ${isAndroid && ready ? `<details class="suite-record-section">
      <summary><b>Connexion au compte</b><span>Code et récupération</span></summary>
@@ -687,6 +721,8 @@ function bindDeviceDetails(data, rerender, reload) {
  const device = data.devices.find(device => device.id === state.selectedDeviceId);
  if (!detail || !device) return;
  const copy = key => deviceCopy(adminLanguage, key);
+ const webButton = detail.querySelector('[data-device-web-settings]');
+ if (webButton) webButton.onclick = () => openWebSettings(device.id);
  const enrollment = detail.querySelector('[data-device-enrollment]');
  if (enrollment) deviceEnrollment = mountDeviceEnrollment(enrollment, {
   deviceId: device.id, language: adminLanguage, api: cloud
@@ -796,9 +832,15 @@ async function start(){
     if(callbackError){history.replaceState({},document.title,location.pathname+location.hash);authScreen('login',callbackError);return}
     const params=new URLSearchParams(location.search);
     if(params.has('apply'))authScreen('register');
-    else if(params.has('login'))authScreen('login');
+    else if(params.has('login')||location.hash===webHash)authScreen('login');
     else publicPortal();
     return;
+  }
+  const webReturnAt = Number(sessionStorage.getItem(webLoginReturn));
+  sessionStorage.removeItem(webLoginReturn);
+  if (!location.hash && webReturnAt > 0 && Date.now() >= webReturnAt && Date.now() - webReturnAt < 15 * 60_000) {
+    state.page = state.ownerPage = 'web-sites';
+    history.replaceState(null, '', location.pathname + location.search + webHash);
   }
   state.platformRole=await withTimeout(cloud.platformRole(),'les droits du compte');
   if(state.platformRole==='suspended'){suspendedScreen();return}

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerPreparedUsbPhone, prepareProfiledUsbPhone } from '../src/usb-profile-policy.js';
+import { phoneProfileConfiguration } from '../src/android-setup.js';
 
 test('modern preparation sends the owner revision and only server-confirmed video decisions before touching the phone', async () => {
   const f=preparationFixture();
@@ -140,4 +141,71 @@ test('registration callbacks cannot bypass a rejected profile or a replacement U
   await assert.rejects(prepareProfiledUsbPhone(changed.client, {}, changed.config, changed.api, null,
     () => {}, () => {}, () => { changed.client.info = { serial: 'replacement' }; }), /NOT_CONNECTED/);
   assert.deepEqual(changed.events, ['register', 'policy']);
+});
+
+function openPreparationFixture(installedVersion = 'versionCode=33 minSdk=26 targetSdk=34') {
+  const f = preparationFixture();
+  const originalShell = f.client.sh;
+  f.client.sh = async args => {
+    if (args.join(' ') !== 'dumpsys package com.yidream.mdm') return originalShell();
+    f.events.push('version');
+    return { exitCode: 0, out: installedVersion };
+  };
+  f.api.supportsOpenProfile = async () => {
+    f.events.push('capability');
+    return true;
+  };
+  f.policy = { device_profile: 'open', profile_apps: null, utility_families: [], video_blocked: false,
+    video_exceptions: [], video_denials: [], video_exception_utility_families: [], video_capable_packages: [],
+    app_overrides: { 'com.example.restricted': false } };
+  f.api.saveUsbOpenProfile = async target => {
+    assert.equal(target, id);
+    f.events.push('open');
+    return f.policy;
+  };
+  f.client.applyConfig = async payload => {
+    f.events.push('apply');
+    assert.equal(payload.app_profile, 'open');
+    assert.equal(payload.profile_apps, null);
+    assert.deepEqual(payload.allowed_packages, []);
+    assert.deepEqual(payload.app_overrides, f.policy.app_overrides);
+    assert.equal(payload.profile_request_id, id);
+  };
+  f.config = phoneProfileConfiguration('open', null, '', { intermediate_key: 'fixture' }, id);
+  f.release = { blob: new Blob(['fixture']), versionCode: 33 };
+  return f;
+}
+
+test('USB Open preparation installs and verifies the compatible app before committing its policy', async () => {
+  const f = openPreparationFixture();
+  const record = await prepareProfiledUsbPhone(f.client, f.release, f.config, f.api, id,
+    () => {}, () => {}, record => { assert.equal(record.device_id, id); f.events.push('bound'); });
+  assert.equal(record.preparation_policy.device_profile, 'open');
+  assert.deepEqual(f.events, ['capability', 'register', 'bound', 'install', 'owner', 'version', 'open', 'apply', 'receipt']);
+});
+
+test('USB Open preparation leaves the backend policy intact if support or firmware is unconfirmed', async () => {
+  const old = openPreparationFixture();
+  await assert.rejects(prepareProfiledUsbPhone(old.client, { ...old.release, versionCode: 32 }, old.config, old.api, null),
+    /PROFILE_UPDATE_REQUIRED/);
+  assert.deepEqual(old.events, []);
+  const unavailable = openPreparationFixture();
+  unavailable.api.supportsOpenProfile = async () => ({ supported: true });
+  await assert.rejects(prepareProfiledUsbPhone(unavailable.client, unavailable.release, unavailable.config, unavailable.api, null),
+    /OPEN_PROFILE_UNAVAILABLE/);
+  assert.deepEqual(unavailable.events, []);
+  for (const installed of ['', 'versionCode=32', 'versionCode=33\nversionCode=32']) {
+    const mismatch = openPreparationFixture(installed);
+    await assert.rejects(prepareProfiledUsbPhone(mismatch.client, mismatch.release, mismatch.config, mismatch.api, id),
+      /OPEN_PROFILE_VERSION_UNCONFIRMED/);
+    assert.deepEqual(mismatch.events, ['capability', 'register', 'install', 'owner', 'version']);
+  }
+});
+
+test('an open policy with a restricted baseline never reaches the connected phone', async () => {
+  const f = openPreparationFixture();
+  f.policy.profile_apps = [];
+  await assert.rejects(prepareProfiledUsbPhone(f.client, f.release, f.config, f.api, id), /INVALID_POLICY/);
+  assert.equal(f.events.includes('apply'), false);
+  assert.equal(f.events.includes('receipt'), false);
 });

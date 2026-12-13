@@ -190,6 +190,8 @@ function mountedControlsFixture({ inventory = false } = {}) {
   const make = () => element(document);
   const settings = make();
   settings.elements = { profile: make(), appRequests: make(), siteRequests: make() };
+  const openProfile = make();
+  settings.elements.profile.querySelector = selector => selector === '[data-open-profile-option]' ? openProfile : null;
   const settingsNote = make();
   settings.querySelector = () => settingsNote;
   const form = make();
@@ -230,8 +232,43 @@ function mountedControlsFixture({ inventory = false } = {}) {
   if (inventory) children.set('[data-device-app-inventory]', inventoryHost);
   const host = { isConnected: true, ownerDocument: document, innerHTML: '', querySelector: selector =>
     selector === '[data-client-assignment-host]' ? clientHost : selector === '[data-rules]' ? rules : null };
-  return { host, nodes, settings, form, sections, children, inventoryNodes };
+  return { host, nodes, settings, form, sections, children, inventoryNodes, openProfile };
 }
+
+test('an installed Open profile can save request settings, with new Open enrolment only over USB', async t => {
+  const f = mountedControlsFixture();
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  globalThis.document = f.host.ownerDocument;
+  t.after(() => {
+    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
+    else delete globalThis.document;
+  });
+  let policy = { ...failedPolicy([]), device_profile: 'open', app_requests_enabled: false,
+    site_requests_enabled: false, web_enabled: true, app_store_enabled: true };
+  const saves = [];
+  const controller = mountDeviceControls(f.host, {
+    device: { id: 'phone', platform: 'Android', configuration_status: 'configured', user_id: 'admin' },
+    clients: [], language: 'fr', packages: [], api: {
+      loadDevicePolicy: async () => policy,
+      saveDeviceControls: async (...args) => { saves.push(args); return policy; }
+    }
+  });
+  t.after(() => controller.dispose());
+  await flush();
+  assert.equal(f.settings.elements.profile.value, 'open');
+  assert.equal(f.openProfile.hidden, false);
+  f.settings.elements.siteRequests.checked = true;
+  await f.settings.onsubmit({ preventDefault() {} });
+  assert.deepEqual(saves, [['phone', 'open', false, true]]);
+
+  policy = { ...policy, device_profile: 'qin' };
+  await f.children.get('[data-refresh-policy]').onclick();
+  assert.equal(f.openProfile.disabled, true);
+  assert.equal(f.openProfile.hidden, true);
+  f.settings.elements.profile.value = 'open';
+  await f.settings.onsubmit({ preventDefault() {} });
+  assert.equal(saves.length, 1);
+});
 
 test('mounted controls refresh only status and preserve unsaved profile, permission and rule fields', async t => {
   const clock = fakeClock(t);

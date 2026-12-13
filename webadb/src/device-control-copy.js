@@ -1,6 +1,31 @@
 const locales = ['en', 'fr', 'he', 'yi'];
 
 const copy = {
+  openProfileName: ['Open', 'Tout ouvert', 'פתוח', 'אַלץ אָפֿן'],
+  openProfile: [
+    'Installed apps and websites are allowed by default. Device management and installation safeguards apply.',
+    'Les applications installées et les sites sont autorisés par défaut. La gestion de l’appareil et les protections d’installation restent actives.',
+    'אפליקציות מותקנות ואתרים מותרים כברירת מחדל. ניהול המכשיר וההגנות על ההתקנה נשארים פעילים.',
+    'אינסטאַלירטע אַפּס און וועבזײַטן זענען דערלויבט פֿון פֿאָרויס. די פאַרוואַלטונג און אינסטאַלאַציע־שוץ בלײַבן אַקטיוו.'
+  ],
+  openProfileUnavailable: [
+    'The Open profile is currently unavailable. Refresh the profile list and try again.',
+    'Le profil Tout ouvert est indisponible. Actualisez la liste des profils puis réessayez.',
+    'הפרופיל פתוח אינו זמין כעת. רעננו את רשימת הפרופילים ונסו שוב.',
+    'דער פּראָפֿיל אַלץ אָפֿן איז ניט בנימצא. באַנײַט די ליסטע פֿון פּראָפֿילן און פּרוּווט ווידער.'
+  ],
+  openProfileVersionUnconfirmed: [
+    'The verified YiDream version could not be confirmed on the phone.',
+    'La version vérifiée de YiDream n’a pas pu être confirmée sur le téléphone.',
+    'לא ניתן היה לאמת את גרסת YiDream בטלפון.',
+    'מע האָט ניט געקענט באַשטעטיקן די באַשטעטיקטע ווערסיע פֿון YiDream אויפֿן טעלעפֿאָן.'
+  ],
+  openProfileUpdateRequired: [
+    'Published YiDream 6.7.5 or later is required for the Open profile.',
+    'Le profil Tout ouvert nécessite une version publiée de YiDream 6.7.5 ou ultérieure.',
+    'הפרופיל פתוח דורש גרסה מפורסמת של YiDream 6.7.5 או חדשה יותר.',
+    'דער פּראָפֿיל אַלץ אָפֿן דאַרף אַ פּובליקירטע YiDream 6.7.5 אָדער נײַער.'
+  ],
   sectionsVersion: ['Requires YiDream 6.5 or later on the phone.', 'Nécessite YiDream 6.5 ou une version ultérieure sur le téléphone.', 'נדרשת YiDream 6.5 או גרסה חדשה יותר בטלפון.', 'דאַרף YiDream 6.5 אָדער נײַער אויפֿן טעלעפֿאָן.'],
   visibleSections: ['Visible sections in the app', 'Sections visibles dans l’app', 'אזורים גלויים באפליקציה', 'זעעוודיקע טיילן אין דער אַפּ'],
   webSection: ['Websites', 'Sites web', 'אתרים', 'וועבזײַטן'],
@@ -128,7 +153,7 @@ const copy = {
   siteRequestsLabel: ['Website requests', 'Demandes de sites', 'בקשות לאתרים', 'וועבזײַט־בקשות'],
   invalidRequestSelection: ['Select at least one device and one setting to change.', 'Sélectionnez au moins un appareil et un réglage à modifier.', 'בחרו לפחות מכשיר אחד והגדרה אחת לשינוי.', 'קלײַבט כאָטש איין דיווייס און איין באַשטעטיקונג צו ענדערן.'],
   settingsSaved: ['Settings saved. They apply at the next sync.', 'Réglages enregistrés. Ils s’appliqueront à la prochaine synchronisation.', 'ההגדרות נשמרו ויחולו בסנכרון הבא.', 'די סעטינגס זענען געראַטעוועט און ווערן אָנגעלייגט בײַם קומענדיקן סינק.'],
-  rulesHint: ['Website rules apply in YiDream’s browser. The phone receives changes when it synchronizes.', 'Les règles de sites s’appliquent dans le navigateur YiDream. Le téléphone reçoit les changements à la synchronisation.', 'כללי האתרים חלים בדפדפן YiDream. הטלפון מקבל שינויים בעת סנכרון.', 'וועבזײַט כּללים אַרבעטן אינעם YiDream בלעטערער. דער טעלעפֿאָן באַקומען ענדערונגען בײַם סינקראָניזירן.'],
+  rulesHint: ['The phone receives these rules at its next sync. Use Websites to manage Chrome.', 'Le téléphone reçoit les règles à sa prochaine synchronisation. Ouvrez Sites web pour gérer Chrome.', 'הטלפון יקבל את הכללים בסנכרון הבא. לניהול Chrome פתחו אתרים.', 'דער טעלעפֿאָן באַקומט די כּללים בײַם קומענדיקן סינקראָניזירן. עפֿנט וועבזײַטן צו פֿאַרוואַלטן Chrome.'],
   rulesPending: ['Waiting for the phone to apply the changes.', 'En attente de l’application des règles sur le téléphone.', 'ממתין להחלת השינויים בטלפון.', 'וואַרט דער טעלעפֿאָן זאָל אָנווענדן די ענדערונגען.'],
   rulesApplied: ['Rules applied on the phone.', 'Règles appliquées sur le téléphone.', 'הכללים הוחלו בטלפון.', 'די כּללים זענען אָנגעווענדט אויפֿן טעלעפֿאָן.'],
   rulesFailed: ['The phone has not confirmed that all rules and permissions were applied.', 'Le téléphone n’a pas confirmé l’application complète des règles et des autorisations.', 'הטלפון לא אישר שכל הכללים וההרשאות הוחלו.', 'דער טעלעפֿאָן האָט נישט באַשטעטיקט אַז אַלע כּללים און דערלויבענישן זענען אָנגעווענדט.'],

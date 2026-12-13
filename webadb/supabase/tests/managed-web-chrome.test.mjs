@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+
+export async function testManagedChrome({ db, loadMigration, act, scalar, owner, adminA, adminB,
+  register, createAccount, assignAccount, redeem, adminPolicy, phonePolicyV2, reportV2 }) {
+  const migration = '20261213152614_managed_web_chrome.sql';
+  await db.exec('reset role');
+  await loadMigration(migration);
+  await loadMigration(migration);
+  await act('authenticated', adminA);
+  const { device_id: id } = await register(null, 'chrome-family-test-phone');
+  const set = (enabled, mode) => scalar('select public.yd_set_managed_chrome($1,$2,$3)', [id, enabled, mode]);
+  await assert.rejects(() => set(true, 'family'), /CONFIGURED_DEVICE_REQUIRED/);
+  await act('authenticated', owner);
+  await scalar('select public.set_device_configured($1,true)', [id]);
+  await act('authenticated', adminA);
+  const account = await createAccount('chrome-device@example.invalid');
+  const { code } = await assignAccount(account.id, id);
+  await assert.rejects(() => set(true, 'family'), /MANAGED_CHROME_UNAVAILABLE/);
+  await act('anon');
+  const session = await redeem(code);
+  const authenticatePhone = () => act('anon', '', true, session.app_token);
+  const read = () => scalar('select public.yd_get_device_policy_v4($1)', [session.token]);
+  const report = (revision, status, applied = true) => scalar('select public.yd_report_device_policy_v4($1,$2,$3,$4,$5)',
+    [session.token, revision, applied, JSON.stringify({ failures: [], app_version_code: 34 }), status]);
+  await authenticatePhone();
+  await assert.rejects(() => set(true, 'family'), /permission denied/);
+  let current = await read();
+  assert.equal(current.managed_chrome.enabled, false);
+  assert.equal((await phonePolicyV2(session.token)).managed_chrome, undefined);
+  await assert.rejects(() => report(current.revision, 'active'), /INVALID_POLICY_REPORT/);
+  await report(current.revision, 'ready');
+  await act('authenticated', adminB);
+  await assert.rejects(() => set(true, 'family'), /DEVICE_NOT_AVAILABLE/);
+  await act('authenticated', adminA, false);
+  await assert.rejects(() => set(true, 'family'), /APP_ACCESS_DENIED/);
+  await act('authenticated', adminA);
+  await assert.rejects(() => set(true, 'xxxx'), /INVALID_DEVICE_RULE/);
+  current = await set(true, 'family');
+  assert.equal(current.managed_chrome.enabled, true);
+  assert.equal(current.managed_chrome.mode, 'family');
+  assert.equal((await set(true, 'family')).revision, current.revision);
+  await authenticatePhone();
+  await report(current.revision - 1, 'ready');
+  assert.notEqual((await read()).managed_chrome.reported_revision, current.revision);
+  await reportV2(session.token, current.revision, true);
+  assert.notEqual((await read()).applied_revision, current.revision);
+  await assert.rejects(() => report(current.revision, 'ready'), /INVALID_POLICY_REPORT/);
+  assert.equal((await report(current.revision, 'failed', false)).apply_failed, true);
+  assert.equal((await report(current.revision, 'active')).applied_revision, current.revision);
+  await act('authenticated', adminA);
+  let result = await adminPolicy(id);
+  assert.equal(result.managed_chrome.reported_revision, current.revision);
+  assert.equal(result.managed_chrome.status, 'active');
+  await scalar('select public.set_yidream_device_sections($1,false,true)', [id]);
+  result = await adminPolicy(id);
+  assert.equal(result.managed_chrome.requested, true);
+  assert.equal(result.managed_chrome.enabled, false);
+  await authenticatePhone();
+  await assert.rejects(() => report(result.revision, 'active'), /INVALID_POLICY_REPORT/);
+  await report(result.revision, 'ready');
+  await act('authenticated', adminA);
+  current = await set(false, 'approved');
+  await assert.rejects(() => set(true, 'approved'), /WEB_DISABLED/);
+  await authenticatePhone();
+  await reportV2(session.token, current.revision, true);
+  assert.notEqual((await read()).applied_revision, current.revision);
+  assert.equal((await report(current.revision, 'ready')).applied_revision, current.revision);
+}

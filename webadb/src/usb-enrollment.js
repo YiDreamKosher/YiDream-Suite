@@ -1,7 +1,7 @@
 import { YiDreamAdb } from './adb.js';
 import { fetchCurrentApk } from './current-apk.js';
 import { phoneProfileConfiguration } from './android-setup.js';
-import { ANDROID_PROFILES, PROFILE_VERSION_CODE, isProfileProtected, profileApps } from './android-profiles.js';
+import { ANDROID_PROFILES, OPEN_PROFILE_VERSION_CODE, PROFILE_VERSION_CODE, isProfileProtected, profileApps } from './android-profiles.js';
 import { prepareProfiledUsbPhone } from './usb-profile-policy.js';
 import { deviceCopy } from './device-control-copy.js';
 import { mountDeviceEnrollment } from './device-enrollment.js';
@@ -27,6 +27,7 @@ export function mountUsbEnrollment(host, usb, options) {
     phone: null,
     profile: '',
     catalog: null,
+    openProfileAvailable: false,
     installed: null,
     excludedApps: new Set(),
     extra: '',
@@ -42,6 +43,8 @@ export function mountUsbEnrollment(host, usb, options) {
 
   const active = () => !disposed && host.isConnected;
   const find = selector => host.querySelector(selector);
+  const selectableProfile = profile => Object.hasOwn(ANDROID_PROFILES, profile) ||
+    (profile === 'open' && state.openProfileAvailable);
 
   function checkPhone(serial) {
     if (!active() || usb.info?.serial !== serial) throw new Error('NOT_CONNECTED');
@@ -60,7 +63,9 @@ export function mountUsbEnrollment(host, usb, options) {
     if (error?.message === 'INVALID_CONTACT') return copy('contactInvalid');
     const profileErrors = {
       PROFILE_REQUIRED: 'chooseProfile',
-      PROFILE_UPDATE_REQUIRED: 'profileUpdateRequired',
+      PROFILE_UPDATE_REQUIRED: state.profile === 'open' ? 'openProfileUpdateRequired' : 'profileUpdateRequired',
+      OPEN_PROFILE_UNAVAILABLE: 'openProfileUnavailable',
+      OPEN_PROFILE_VERSION_UNCONFIRMED: 'openProfileVersionUnconfirmed',
       PROFILE_INVALID_PACKAGE: 'profileInvalidPackage',
       PROFILE_PLAY_APP_NOT_INSTALLED: 'profilePlayAppNotInstalled',
       PROFILE_STORE_BLOCKED: 'profileStoreBlocked',
@@ -97,6 +102,11 @@ export function mountUsbEnrollment(host, usb, options) {
         state.catalog = null;
         state.step = 1;
       }
+      if (error?.message === 'OPEN_PROFILE_UNAVAILABLE') {
+        state.openProfileAvailable = false;
+        state.profile = '';
+        state.step = 1;
+      }
     } finally {
       state.busy = false;
       state.progress = '';
@@ -105,11 +115,19 @@ export function mountUsbEnrollment(host, usb, options) {
   }
 
   async function readInstalledPackages() {
-    state.catalog = parseProfileDefaults(await api.loadProfileDefaults());
     const serial = usb.info?.serial;
     if (!serial) return;
     state.installed = null;
+    state.openProfileAvailable = false;
     progress(copy('readingApps'));
+    const [defaults, openSupported] = await Promise.all([
+      api.loadProfileDefaults(),
+      Promise.resolve().then(() => api.supportsOpenProfile?.()).catch(() => false)
+    ]);
+    checkPhone(serial);
+    state.catalog = parseProfileDefaults(defaults);
+    state.openProfileAvailable = openSupported === true;
+    if (state.profile && !selectableProfile(state.profile)) state.profile = '';
     try {
       const installed = await usb.listInstalledPackages(serial);
       checkPhone(serial);
@@ -139,7 +157,7 @@ export function mountUsbEnrollment(host, usb, options) {
   async function prepare() {
     const phone = usb.info && { ...usb.info };
     if (!phone?.serial) throw new Error('NOT_CONNECTED');
-    if (!Object.hasOwn(ANDROID_PROFILES, state.profile)) throw new Error('PROFILE_REQUIRED');
+    if (!selectableProfile(state.profile)) throw new Error('PROFILE_REQUIRED');
     if (await api.verifyUsbTarget(phone, targetDevice?.id || null) !== true) {
       throw new Error(copy(targetDevice ? 'wrongPhone' : 'unavailableDevice'));
     }
@@ -147,12 +165,13 @@ export function mountUsbEnrollment(host, usb, options) {
     const material = await api.getAndroidUnlockMaterial();
     checkPhone(phone.serial);
     if (!state.catalog) throw new Error('INVALID_PROFILE_DEFAULTS');
-    const selectedApps = profileApps(state.profile, state.catalog).filter(app => !state.excludedApps.has(app.packageName));
+    const open = state.profile === 'open';
+    const selectedApps = open ? [] : profileApps(state.profile, state.catalog).filter(app => !state.excludedApps.has(app.packageName));
     const selected = selectedApps.flatMap(app => app.packageNames);
     const selectedFamilies = [...new Set(selectedApps.map(app => app.utilityFamily).filter(Boolean))];
     const config = phoneProfileConfiguration(state.profile, state.installed, state.extra, material,
       crypto.randomUUID(), selected, state.catalog, selectedFamilies);
-    const release = await fetchCurrentApk(fetch, crypto, PROFILE_VERSION_CODE);
+    const release = await fetchCurrentApk(fetch, crypto, open ? OPEN_PROFILE_VERSION_CODE : PROFILE_VERSION_CODE);
     checkPhone(phone.serial);
     state.configurationConfirmed = false;
     state.preparedSerial = null;
@@ -192,16 +211,20 @@ export function mountUsbEnrollment(host, usb, options) {
 
   function preparationOptions() {
     if (!state.catalog) return `<p role="status">${escape(state.busy ? copy('wait') : profileText(language, 'error'))}</p><button type="button" class="ghost" data-reload-profiles>${copy('retry')}</button>`;
-    const profiles = state.catalog.profiles.map(({profile:key,display_name:label}) => (
+    const options = state.catalog.profiles.map(({profile, display_name}) => ({
+      profile, label: display_name, description: copy(profile === 'mp3' ? 'mp3Profile' : 'qinProfile')
+    }));
+    if (state.openProfileAvailable) options.push({ profile: 'open', label: copy('openProfileName'), description: copy('openProfile') });
+    const profiles = options.map(({profile:key, label, description}) => (
       `<label class="setup-profile-choice">
         <input type="radio" name="androidProfile" value="${key}" ${state.profile === key ? 'checked' : ''}>
-        <span><b>${escape(label)}</b><small>${copy(key === 'mp3' ? 'mp3Profile' : 'qinProfile')}</small></span>
+        <span><b>${escape(label)}</b><small>${escape(description)}</small></span>
       </label>`
     )).join('');
     return `<fieldset class="setup-profiles">
       <legend>${copy('deviceProfile')}</legend>
       <div class="setup-profile-choices">${profiles}</div>
-    </fieldset>${state.profile ? profileDetails() : ''}`;
+    </fieldset>${Object.hasOwn(ANDROID_PROFILES, state.profile) ? profileDetails() : ''}`;
   }
 
   function profileDetails() {
@@ -309,7 +332,7 @@ export function mountUsbEnrollment(host, usb, options) {
       <button type="button" class="primary" data-connect>${copy('connectPhone')}</button>`;
     const prepareBody = `<p>${copy('prepareHint')}</p>
       ${preparationOptions()}
-      <button type="button" class="primary" data-prepare ${state.profile && state.catalog ? '' : 'disabled'}>${copy('preparePhone')}</button>`;
+      <button type="button" class="primary" data-prepare ${selectableProfile(state.profile) && state.catalog ? '' : 'disabled'}>${copy('preparePhone')}</button>`;
     host.classList.add('android-guided');
     host.innerHTML = `<div class="setup-heading"><h2>${copy('setup')}</h2></div>
       <ol class="setup-progress" aria-label="${copy('setup')}">
@@ -345,7 +368,7 @@ export function mountUsbEnrollment(host, usb, options) {
     find('[data-copy-id]')?.addEventListener('click', event => copyText(knownId, event.currentTarget));
     host.querySelectorAll('[name="androidProfile"]').forEach(input => {
       input.addEventListener('change', () => {
-        if (!Object.hasOwn(ANDROID_PROFILES, input.value)) return;
+        if (!selectableProfile(input.value)) return;
         state.profile = input.value;
         state.excludedApps.clear();
         state.error = '';
@@ -399,6 +422,7 @@ export function mountUsbEnrollment(host, usb, options) {
     state.step = state.preparedSerial ? 1 : 0;
     if (!state.preparedSerial) {
       state.profile = '';
+      state.openProfileAvailable = false;
       state.installed = null;
       state.excludedApps.clear();
       state.extra = '';

@@ -189,6 +189,10 @@ export function issueDeviceActivation(id, email, phone) {
   });
 }
 
+export function setManagedChrome(id, enabled, mode) {
+  return deviceRpc('yd_set_managed_chrome', { target_device: id, enabled, mode });
+}
+
 export function loadDevicePolicy(id) {
   return deviceRpc('yd_admin_device_policy', { target_device: id });
 }
@@ -228,6 +232,14 @@ export function saveUsbAppProfile(id, profile, allowedPackages, managedPackages)
   return deviceRpc('yd_admin_set_usb_app_profile', {
     target_device: id, profile, allowed_packages: allowedPackages, managed_packages: managedPackages
   });
+}
+
+export function supportsOpenProfile() {
+  return deviceRpc('yd_open_profile_supported', {});
+}
+
+export function saveUsbOpenProfile(id) {
+  return deviceRpc('yd_admin_set_usb_open_profile', { target_device: id });
 }
 
 export function saveDeviceControls(id, profile, appRequests, siteRequests) {

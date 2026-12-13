@@ -1,3 +1,4 @@
+import { testManagedChrome } from './managed-web-chrome.test.mjs';
 import { PGlite } from '@electric-sql/pglite';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -10,6 +11,7 @@ import { testNovaLauncherProfile } from './nova-launcher-profile.test.mjs';
 import { testAndroidFilesProfile } from './android-files-profile.test.mjs';
 import { testDeviceAppInventory } from './device-app-inventory.test.mjs';
 import { testCatalogIcons } from './catalog-icons.test.mjs';
+import { testOpenUsbProfile } from './open-usb-profile.test.mjs';
 
 const db = new PGlite();
 await db.waitReady;
@@ -1387,6 +1389,11 @@ await testDeviceAppInventory({ db, loadMigration, act, scalar, owner, adminA, ad
 
 await testCatalogIcons({db, loadMigration, act, scalar, owner, adminA, adminB, customer,
   register, createAccount, assignAccount, redeem, setRule});
+
+await testOpenUsbProfile({ db, loadMigration, act, scalar, owner, adminA, adminB, customer, deviceB,
+  register, createAccount, assignAccount, redeem, phonePolicyV2 });
+
+await testManagedChrome({ db, loadMigration, act, scalar, owner, adminA, adminB, register, createAccount, assignAccount, redeem, adminPolicy, phonePolicyV2, reportV2 });
 
 await db.close();
 console.log('Device rules: USB identity, account and shop isolation, activation, policy delivery, and permanent and timed requests passed.');
