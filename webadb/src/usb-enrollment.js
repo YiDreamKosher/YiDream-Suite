@@ -4,7 +4,7 @@ import { phoneProfileConfiguration } from './android-setup.js';
 import { ANDROID_PROFILES, PROFILE_VERSION_CODE, isProfileProtected, profileApps } from './android-profiles.js';
 import { prepareProfiledUsbPhone } from './usb-profile-policy.js';
 import { deviceCopy } from './device-control-copy.js';
-import { mountDeviceEnrollment } from './device-enrollment.js';
+import { generateActivationPin, mountDeviceEnrollment } from './device-enrollment.js';
 import { mountDeviceClient } from './device-client.js';
 import { parseProfileDefaults, profileText } from './profile-defaults.js';
 
@@ -21,6 +21,7 @@ export function mountUsbEnrollment(host, usb, options) {
     step: usb.info ? 1 : 0,
     busy: false,
     preparedSerial: null,
+    preparedVersionCode: 0,
     registeredSerial: null,
     configurationConfirmed: false,
     registration: null,
@@ -174,6 +175,7 @@ export function mountUsbEnrollment(host, usb, options) {
     checkPhone(phone.serial);
     state.phone = phone;
     state.preparedSerial = phone.serial;
+    state.preparedVersionCode = release.versionCode;
     state.configurationConfirmed = true;
     state.registration = record;
     state.step = 2;
@@ -383,6 +385,11 @@ export function mountUsbEnrollment(host, usb, options) {
           async sendCode(code) {
             if (usb.info?.serial !== state.preparedSerial) return false;
             checkPhone(state.preparedSerial);
+            if (state.profile === 'qin' && state.preparedVersionCode >= 33) {
+              const pin = generateActivationPin();
+              await usb.sendActivationCode(code, state.preparedSerial, pin);
+              return { pin };
+            }
             await usb.sendActivationCode(code, state.preparedSerial);
             return true;
           }

@@ -5,6 +5,14 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[character]);
 
+/** Draw a six-digit PIN without modulo bias. The 128-bit activation token remains unchanged. */
+export function generateActivationPin(cryptoProvider = globalThis.crypto) {
+  const values = new Uint32Array(1);
+  const ceiling = Math.floor(0x100000000 / 1000000) * 1000000;
+  do { cryptoProvider.getRandomValues(values); } while (values[0] >= ceiling);
+  return String(values[0] % 1000000).padStart(6, '0');
+}
+
 export function enrollmentProgress(status, attempt) {
   if (!attempt) return null;
   if (status.redeemed_activation_id === attempt.id) {
@@ -47,7 +55,7 @@ export function mountDeviceEnrollment(host, { deviceId, language, api, sendCode 
 
   function retireCode() {
     clearTimeout(expiryTimer);
-    if (attempt) attempt.code = null;
+    if (attempt) { attempt.code = null; attempt.pin = null; }
     delivery = '';
   }
 
@@ -103,11 +111,20 @@ export function mountDeviceEnrollment(host, { deviceId, language, api, sendCode 
         refresh(false);
       }, expiresAt - Date.now());
       if (sendCode) {
+        attempt.deliveryPending = true;
         render();
         try {
-          if (await sendCode(attempt.code)) delivery = copy('enrollmentUsbDelivered');
+          const delivered = await sendCode(attempt.code);
+          if (!active() || Date.now() >= attempt.expiresAt) return;
+          if (/^[0-9]{6}$/.test(delivered?.pin || '')) {
+            attempt.pin = delivered.pin;
+            attempt.code = null;
+            delivery = copy('enrollmentPinDelivered');
+          } else if (delivered) delivery = copy('enrollmentUsbDelivered');
         } catch {
           delivery = copy('sendFailed');
+        } finally {
+          attempt.deliveryPending = false;
         }
       }
     } catch (problem) {
@@ -125,8 +142,9 @@ export function mountDeviceEnrollment(host, { deviceId, language, api, sendCode 
     const linked = status?.state === 'linked';
     const syncTime = linked && Number.isFinite(Date.parse(status.last_sync_at))
       ? new Date(status.last_sync_at).toLocaleString(language) : null;
-    const code = attempt?.code;
-    const issueForm = status?.can_issue === true && !code
+    const liveCode = attempt?.pin || attempt?.code;
+    const code = attempt?.deliveryPending ? null : liveCode;
+    const issueForm = status?.can_issue === true && !liveCode
       ? `<form data-enrollment-issue>
         ${status.needs_contact ? `<div class="setup-contact">
           <label>${copy('email')}<input name="email" type="email" autocomplete="off" maxlength="254"
@@ -144,7 +162,7 @@ export function mountDeviceEnrollment(host, { deviceId, language, api, sendCode 
         ${syncTime ? `<small>· ${copy('lastSync')} ${escape(syncTime)}</small>` : ''}</p>` : ''}
       <p role="status" ${!progress && !busy ? 'hidden' : ''}>${copy(progress || 'wait')}</p>
       ${delivery ? `<p>${escape(delivery)}</p>` : ''}
-      ${code ? `<p>${copy('enrollmentManual')}</p>
+      ${code ? `<p>${copy(attempt?.pin ? 'enrollmentPinManual' : 'enrollmentManual')}</p>
         <div class="setup-id"><code dir="ltr">${escape(code)}</code>
           <button type="button" class="button" data-enrollment-copy>${copy('copy')}</button></div>
         <p class="small">${copy('expires')} ${escape(new Date(attempt.expiresAt).toLocaleTimeString(language, {
@@ -168,9 +186,10 @@ export function mountDeviceEnrollment(host, { deviceId, language, api, sendCode 
     }
     const copyButton = find('[data-enrollment-copy]');
     if (copyButton) copyButton.onclick = async () => {
-      if (!attempt?.code || Date.now() >= attempt.expiresAt) return;
+      const visibleCode = attempt?.pin || attempt?.code;
+      if (!visibleCode || attempt?.deliveryPending || Date.now() >= attempt.expiresAt) return;
       try {
-        await navigator.clipboard.writeText(attempt.code);
+        await navigator.clipboard.writeText(visibleCode);
         if (active()) copyButton.textContent = copy('copied');
       } catch {
         const range = document.createRange();
