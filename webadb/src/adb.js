@@ -180,15 +180,16 @@ export class YiDreamAdb {
     throw new Error('CONFIGURATION_NOT_CONFIRMED');
   }
 
-  async sendActivationCode(code, serial) {
+  async sendActivationCode(code, serial, pin = null) {
     const adb = this.require();
     if (this.info?.serial !== serial) throw new Error('NOT_CONNECTED');
-    if (!/^[0-9a-f]{32}$/i.test(code)) throw new Error('INVALID_ACCOUNT_CODE');
+    if (!/^[0-9a-f]{32}$/i.test(code) || (pin !== null && !/^[0-9]{6}$/.test(pin))) throw new Error('INVALID_ACCOUNT_CODE');
     let result;
     try {
       result = await this.sh([
         'am', 'start', '-W', '-n', CONFIG.appPackage + '/.UsbActivationActivity',
-        '--es', 'yidream_activation_code', code
+        '--es', 'yidream_activation_code', code,
+        ...(pin === null ? [] : ['--es', 'yidream_activation_pin', pin])
       ]);
     } catch {
       throw new Error('ACTIVATION_USB_FAILED');

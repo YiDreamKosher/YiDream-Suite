@@ -94,6 +94,8 @@ const copy = {
   enrollmentReissue: ['Create a recovery code', 'Créer un code de récupération', 'יצירת קוד שחזור', 'שאַפֿן אַ צוריקקריגן־קאָד'],
   enrollmentWithoutUsb: ['Recover access without USB', 'Rétablir l’accès sans USB', 'שחזור גישה ללא USB', 'צוטריט צוריקקריגן אָן USB'],
   enrollmentManual: ['Enter this one-time code in YiDream on the phone.', 'Saisissez ce code à usage unique dans YiDream sur le téléphone.', 'הזינו את הקוד החד־פעמי ב־YiDream בטלפון.', 'שרײַבט דעם איין מאָליקן קאָד אין YiDream אויפֿן טעלעפֿאָן.'],
+  enrollmentPinManual: ['Enter this six-digit PIN in YiDream on the phone.', 'Saisissez ce PIN à six chiffres dans YiDream sur le téléphone.', 'הזינו את קוד ה־PIN בן שש הספרות ב־YiDream בטלפון.', 'שרײַבט דעם PIN פֿון זעקס ציפֿערן אין YiDream אויפֿן טעלעפֿאָן.'],
+  enrollmentPinDelivered: ['Secure activation sent to the phone. Confirm with the PIN.', 'Activation sécurisée envoyée au téléphone. Confirmez avec le PIN.', 'ההפעלה המאובטחת נשלחה לטלפון. אשרו באמצעות קוד PIN.', 'די זיכערע אַקטיוויזירונג איז געשיקט געוואָרן צום טעלעפֿאָן. באַשטעטיקט מיטן PIN.'],
   enrollmentUsbDelivered: ['YiDream opened on the phone. Confirm if prompted.', 'YiDream s’est ouvert sur le téléphone. Confirmez si l’app le demande.', 'YiDream נפתחה בטלפון. אשרו אם תתבקשו.', 'YiDream האָט זיך געעפֿנט אויפֿן טעלעפֿאָן. באַשטעטיקט אויב מען בעט.'],
   enrollmentWaiting: ['Waiting for the code to be accepted.', 'En attente de la validation du code.', 'ממתין לאימות הקוד.', 'וואַרט אויף באַשטעטיקונג פֿונעם קאָד.'],
   enrollmentRedeemed: ['Code accepted. Waiting for the phone to sync.', 'Code accepté. En attente de la synchronisation du téléphone.', 'הקוד התקבל. ממתין לסנכרון הטלפון.', 'דער קאָד איז אָנגענומען. וואַרט אויפֿן טעלעפֿאָן צו סינקראָניזירן.'],
